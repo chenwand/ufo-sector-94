@@ -242,6 +242,7 @@ export default function UfoGame({
         customSquad: campaignSquad,
         missionKind: campaignMission?.kind || (biome === 'bunker_1962' ? 'final_bunker' : 'crash_site'),
         biome,
+        ufoTypeId: campaignMission?.ufoTypeId || null,
         alienCount: campaignMission?.alienCount || 6,
         accuracyBonus: campaignMission?.accuracyBonus || 0,
         fromInterception: campaignMission?.kind === 'crash_site',

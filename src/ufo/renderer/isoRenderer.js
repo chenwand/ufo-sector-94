@@ -695,7 +695,7 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
   ctx.restore();
 
   // PASS 3: Drifting Night Fireflies & Glowing UFO Crash Embers
-  const ufoCenterIso = gridToIso(16, 6);
+  const ufoCenterIso = gridToIso(state.ufo?.cx ?? 16, state.ufo?.cy ?? 6);
   for (let i = 0; i < 16; i++) {
     const seed = i * 97.3;
     const ex = ufoCenterIso.x + Math.sin(time * 0.0005 + seed) * 165;

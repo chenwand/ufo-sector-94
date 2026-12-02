@@ -882,10 +882,12 @@ export class HD2DRenderer {
     );
     this.camera.lookAt(this.camTarget.x + sh.x * 0.5, 0.25 + sh.y * 0.5, this.camTarget.z + sh.z * 0.5);
 
-    // Biome atmospheric tinting (only updates when biome changes)
+    // Biome atmospheric tinting + relocate UFO / building lights & embers (only when the map changes)
     const biome = state.biome || 'farm_night';
-    if (this.activeBiome !== biome) {
+    const ufoKey = `${state.seed}_${state.ufo?.cx}_${state.ufo?.cy}`;
+    if (this.activeBiome !== biome || this.lastMapKey !== ufoKey) {
       this.activeBiome = biome;
+      this.lastMapKey = ufoKey;
       if (biome === 'bunker_1962') {
         this.scene.background.setHex(0x050e0e);
         this.scene.fog.color.setHex(0x061212);
@@ -895,6 +897,22 @@ export class HD2DRenderer {
       } else {
         this.scene.background.setHex(0x070b14);
         this.scene.fog.color.setHex(0x080d18);
+      }
+      const ux = state.ufo?.cx ?? 16;
+      const uy = state.ufo?.cy ?? 6;
+      this.ufoLight.position.set(ux, 1.6, uy);
+      const bl = state.landmarks?.building;
+      if (bl) {
+        this.barnLight.position.set(bl.x, 1.5, bl.y);
+        this.barnLight.visible = true;
+      } else {
+        this.barnLight.visible = false;
+      }
+      for (const s of this.particleSeeds) {
+        if (s.isUfoEmber) {
+          s.baseX = ux + (Math.random() - 0.5) * 8;
+          s.baseZ = uy + (Math.random() - 0.5) * 8;
+        }
       }
     }
 

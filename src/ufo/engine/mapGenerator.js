@@ -7,7 +7,7 @@ import {
   INITIAL_SQUAD_TEMPLATES,
 } from './constants.js';
 
-// Simple seeded PRNG for repeatable yet fresh crash site variations
+// Simple seeded PRNG: same seed => same map (repeatable yet fresh variations)
 function mulberry32(seed) {
   let a = seed >>> 0;
   return function () {
@@ -36,20 +36,59 @@ function createTile(terrain = TERRAIN.GRASS, object = OBJECT.NONE, variant = 0) 
   };
 }
 
-export function generateCrashSiteMission(seed = Date.now(), options = {}) {
+const inBounds = (x, y) => x >= 0 && y >= 0 && x < MAP_SIZE && y < MAP_SIZE;
+const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+
+// Dropship landing zone is always the SW corner so the squad always arrives from the same side
+const LZ_CENTER = { x: 3, y: 18 };
+const SQUAD_SPAWNS = [
+  { x: 2, y: 18 },
+  { x: 3, y: 19 },
+  { x: 4, y: 18 },
+  { x: 3, y: 17 },
+];
+
+// UFO hull radius per class (footprint = (2r+1) x (2r+1) octagon)
+const UFO_RADIUS = { small: 2, medium: 3, large: 4 };
+const UFO_CLASS_BY_TYPE = { scout: 'small', harvester: 'medium', heavy_transport: 'large' };
+
+const OUTSIDE_NAMES = [
+  'Sectoid Batedor',
+  'Sectoid Soldado',
+  'Sectoid Patrulha',
+  'Sectoid Soldado',
+  'Sectoid Veterano',
+  'Sectoid Caçador',
+];
+
+// Builds one candidate map. Returns { mission, valid } so the caller can retry with another seed.
+function buildMission(seed, options) {
   const {
     customSquad = null,
     missionKind = 'crash_site', // 'crash_site' | 'landed_ufo' | 'final_bunker'
     biome: rawBiome = null,
+    ufoTypeId = null,
+    ufoClass: rawClass = null,
     alienCount = 6,
     accuracyBonus = 0,
     fromInterception = false,
   } = options;
+
   const biome = rawBiome || (missionKind === 'final_bunker' ? 'bunker_1962' : 'farm_night');
   const rng = mulberry32(seed);
-  const grid = [];
+  const rint = (a, b) => a + Math.floor(rng() * (b - a + 1));
+  const pick = (arr) => arr[Math.floor(rng() * arr.length)];
 
+  let ufoClass =
+    rawClass ||
+    UFO_CLASS_BY_TYPE[ufoTypeId] ||
+    (missionKind === 'final_bunker' ? 'large' : pick(['small', 'medium', 'large']));
+  if (biome === 'bunker_1962' && ufoClass === 'small') ufoClass = 'medium';
+  const r = UFO_RADIUS[ufoClass];
+
+  // ---------- Base terrain ----------
   const baseTerrain = biome === 'bunker_1962' ? TERRAIN.CONCRETE : TERRAIN.GRASS;
+  const grid = [];
   for (let y = 0; y < MAP_SIZE; y++) {
     const row = [];
     for (let x = 0; x < MAP_SIZE; x++) {
@@ -59,7 +98,7 @@ export function generateCrashSiteMission(seed = Date.now(), options = {}) {
   }
 
   const setTile = (x, y, terrain, object = OBJECT.NONE) => {
-    if (x < 0 || y < 0 || x >= MAP_SIZE || y >= MAP_SIZE) return;
+    if (!inBounds(x, y)) return;
     const t = grid[y][x];
     if (terrain) t.terrain = terrain;
     if (object !== null) {
@@ -70,237 +109,417 @@ export function generateCrashSiteMission(seed = Date.now(), options = {}) {
     }
   };
 
-  // 1. Roads / Corridors by biome
+  // ---------- Footprint reservation (0 free, 1 block/road, 2 hard: LZ + UFO) ----------
+  const R = Array.from({ length: MAP_SIZE }, () => Array(MAP_SIZE).fill(0));
+  const mark = (x0, y0, x1, y1, v) => {
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        if (inBounds(x, y)) R[y][x] = Math.max(R[y][x], v);
+      }
+    }
+  };
+  const rectFree = (x, y, w, h, margin) => {
+    for (let yy = y - margin; yy <= y + h - 1 + margin; yy++) {
+      for (let xx = x - margin; xx <= x + w - 1 + margin; xx++) {
+        if (inBounds(xx, yy) && R[yy][xx] !== 0) return false;
+      }
+    }
+    return true;
+  };
+  const tryPlace = (w, h, margin = 1, tries = 60) => {
+    for (let i = 0; i < tries; i++) {
+      const x = rint(1, MAP_SIZE - 1 - w);
+      const y = rint(1, MAP_SIZE - 1 - h);
+      if (rectFree(x, y, w, h, margin)) {
+        mark(x, y, x + w - 1, y + h - 1, 1);
+        return { x, y, w, h };
+      }
+    }
+    return null;
+  };
+  const propOk = (x, y) =>
+    inBounds(x, y) &&
+    R[y][x] !== 2 &&
+    grid[y][x].object === OBJECT.NONE &&
+    grid[y][x].terrain !== TERRAIN.SKYRANGER &&
+    grid[y][x].terrain !== TERRAIN.UFO_FLOOR;
+  const putProp = (x, y, object, terrain = null) => {
+    if (!propOk(x, y)) return false;
+    setTile(x, y, terrain, object);
+    return true;
+  };
+
+  // ---------- 1. Roads / corridors (biome flavour) ----------
+  const roadTiles = [];
   if (biome === 'blackout_town') {
-    // Wide 1994 dark asphalt crossroads + concrete sidewalks
+    const ry = rint(8, 11);
+    const rx = rint(8, 14);
     for (let x = 0; x < MAP_SIZE; x++) {
-      setTile(x, 10, TERRAIN.CONCRETE, null);
-      setTile(x, 11, TERRAIN.ASPHALT, null);
-      setTile(x, 12, TERRAIN.ASPHALT, null);
-      setTile(x, 13, TERRAIN.ASPHALT, null);
-      setTile(x, 14, TERRAIN.CONCRETE, null);
+      setTile(x, ry - 1, TERRAIN.CONCRETE, null);
+      for (let k = 0; k < 3; k++) {
+        setTile(x, ry + k, TERRAIN.ASPHALT, null);
+        roadTiles.push({ x, y: ry + k });
+      }
+      setTile(x, ry + 3, TERRAIN.CONCRETE, null);
     }
     for (let y = 0; y < MAP_SIZE; y++) {
-      setTile(9, y, TERRAIN.ASPHALT, null);
-      setTile(10, y, TERRAIN.ASPHALT, null);
+      for (let k = 0; k < 2; k++) {
+        if (grid[y][rx + k].terrain !== TERRAIN.ASPHALT) {
+          setTile(rx + k, y, TERRAIN.ASPHALT, null);
+          roadTiles.push({ x: rx + k, y });
+        }
+      }
     }
+    mark(0, ry - 1, MAP_SIZE - 1, ry + 3, 1);
+    mark(rx, 0, rx + 1, MAP_SIZE - 1, 1);
   } else if (biome === 'bunker_1962') {
-    // Cold War subterranean access corridor in dark asphalt/concrete
+    const ry = rint(9, 12);
     for (let x = 1; x < MAP_SIZE - 1; x++) {
-      setTile(x, 12, TERRAIN.ASPHALT, null);
-      setTile(x, 13, TERRAIN.ASPHALT, null);
+      setTile(x, ry, TERRAIN.ASPHALT, null);
+      setTile(x, ry + 1, TERRAIN.ASPHALT, null);
     }
+    mark(0, ry, MAP_SIZE - 1, ry + 1, 1);
   } else {
-    // Dirt farm road cutting from South-West to East
-    for (let x = 1; x < MAP_SIZE - 1; x++) {
-      const roadY = 12 + Math.round(Math.sin(x * 0.35) * 1.1);
+    const baseY = rint(9, 13);
+    const phase = rng() * 6;
+    for (let x = 0; x < MAP_SIZE; x++) {
+      const roadY = baseY + Math.round(Math.sin(x * 0.35 + phase) * 1.2);
       setTile(x, roadY, TERRAIN.DIRT, null);
       setTile(x, roadY + 1, TERRAIN.DIRT, null);
     }
   }
 
-  // 2. Dropship Falcão-1 LZ (Bottom-Left: x: 1..5, y: 16..20)
+  // ---------- 2. Dropship LZ (SW corner, fixed) ----------
+  const lzGround = biome === 'farm_night' ? TERRAIN.DIRT : TERRAIN.CONCRETE;
   for (let y = 16; y <= 20; y++) {
     for (let x = 1; x <= 5; x++) {
       const isPad = x >= 2 && x <= 4 && y >= 17 && y <= 19;
-      setTile(
-        x,
-        y,
-        isPad ? TERRAIN.SKYRANGER : biome === 'farm_night' ? TERRAIN.DIRT : TERRAIN.CONCRETE,
-        OBJECT.NONE
-      );
+      setTile(x, y, isPad ? TERRAIN.SKYRANGER : lzGround, OBJECT.NONE);
     }
   }
-  // Supply crate near LZ edge
-  setTile(5, 19, null, OBJECT.CRATE);
+  mark(0, 14, 7, 21, 2);
+  putProp(5, 19, OBJECT.CRATE);
 
-  // 3. Top-Left Building (Barn in farm, Store/Post in blackout_town, Guard Bunker in bunker_1962)
-  const bldgFloor = biome === 'farm_night' ? TERRAIN.WOOD_FLOOR : TERRAIN.CONCRETE;
-  const bldgWall = biome === 'bunker_1962' ? OBJECT.WALL_STONE : OBJECT.WALL_BARN;
-  for (let y = 3; y <= 8; y++) {
-    for (let x = 2; x <= 7; x++) {
-      const isEdge = x === 2 || x === 7 || y === 3 || y === 8;
-      const isDoor = (x === 5 && y === 8) || (x === 7 && y === 5);
-      if (isEdge && !isDoor) {
-        setTile(x, y, bldgFloor, bldgWall);
-      } else {
-        setTile(x, y, bldgFloor, OBJECT.NONE);
+  // ---------- 3. UFO / Chamber: variable size, position and door side ----------
+  let cx = 16;
+  let cy = 6;
+  {
+    let placed = false;
+    for (let i = 0; i < 80 && !placed; i++) {
+      const tx = rint(r + 1, MAP_SIZE - 2 - r);
+      const ty = rint(r + 1, 11);
+      if (dist(tx, ty, LZ_CENTER.x, LZ_CENTER.y) >= 11 + r * 0.5) {
+        cx = tx;
+        cy = ty;
+        placed = true;
       }
     }
-  }
-  if (biome === 'farm_night') {
-    setTile(3, 4, TERRAIN.WOOD_FLOOR, OBJECT.HAY_BALE);
-    setTile(4, 4, TERRAIN.WOOD_FLOOR, OBJECT.HAY_BALE);
-    setTile(8, 7, TERRAIN.GRASS, OBJECT.HAY_BALE);
-    setTile(8, 8, TERRAIN.GRASS, OBJECT.HAY_BALE);
-  } else {
-    setTile(3, 4, TERRAIN.CONCRETE, OBJECT.CRATE);
-    setTile(4, 4, TERRAIN.CONCRETE, OBJECT.CRATE);
-    setTile(8, 7, null, OBJECT.CRATE);
-  }
-
-  // 4. Tactical Cover & Biome Hero Props across center
-  if (biome === 'blackout_town') {
-    // Urban curbs, parked 1994 vehicles, crates & street lamps
-    setTile(7, 12, TERRAIN.ASPHALT, OBJECT.CAR);
-    setTile(13, 13, TERRAIN.ASPHALT, OBJECT.CAR);
-    setTile(10, 7, TERRAIN.ASPHALT, OBJECT.CAR);
-    setTile(8, 10, TERRAIN.CONCRETE, OBJECT.LAMP_POST);
-    setTile(12, 10, TERRAIN.CONCRETE, OBJECT.LAMP_POST);
-    setTile(6, 14, TERRAIN.CONCRETE, OBJECT.LAMP_POST);
-    setTile(14, 14, TERRAIN.CONCRETE, OBJECT.LAMP_POST);
-    setTile(8, 16, TERRAIN.CONCRETE, OBJECT.CRATE);
-    setTile(11, 15, TERRAIN.CONCRETE, OBJECT.WALL_STONE);
-    setTile(12, 15, TERRAIN.CONCRETE, OBJECT.WALL_STONE);
-    setTile(12, 8, TERRAIN.CONCRETE, OBJECT.CRATE);
-  } else if (biome === 'bunker_1962') {
-    // Military concrete barricades, supply crates & floodlights
-    for (let x = 3; x <= 8; x++) {
-      if (x !== 5 && x !== 6) setTile(x, 11, TERRAIN.CONCRETE, OBJECT.WALL_STONE);
-    }
-    for (let y = 14; y <= 18; y++) {
-      if (y !== 16) setTile(8, y, TERRAIN.CONCRETE, OBJECT.WALL_STONE);
-    }
-    setTile(9, 15, TERRAIN.CONCRETE, OBJECT.CRATE);
-    setTile(10, 15, TERRAIN.CONCRETE, OBJECT.CRATE);
-    setTile(12, 15, TERRAIN.CONCRETE, OBJECT.WALL_STONE);
-    setTile(10, 8, TERRAIN.CONCRETE, OBJECT.WALL_STONE);
-    setTile(11, 8, TERRAIN.CONCRETE, OBJECT.CRATE);
-    setTile(8, 9, TERRAIN.CONCRETE, OBJECT.LAMP_POST);
-    setTile(12, 11, TERRAIN.CONCRETE, OBJECT.LAMP_POST);
-    setTile(6, 15, TERRAIN.CONCRETE, OBJECT.LAMP_POST);
-    setTile(11, 5, TERRAIN.CONCRETE, OBJECT.LAMP_POST);
-  } else {
-    // Classic farm stone walls, wooden fences, tractor & yard lamps
-    for (let x = 2; x <= 9; x++) {
-      if (x !== 5 && x !== 6) setTile(x, 11, null, OBJECT.FENCE);
-    }
-    for (let y = 14; y <= 18; y++) {
-      if (y !== 16) setTile(8, y, null, OBJECT.WALL_STONE);
-    }
-    for (let x = 9; x <= 13; x++) {
-      if (x !== 11) setTile(x, 15, null, OBJECT.WALL_STONE);
-    }
-    setTile(10, 8, null, OBJECT.WALL_STONE);
-    setTile(11, 8, null, OBJECT.WALL_STONE);
-    setTile(11, 9, null, OBJECT.HAY_BALE);
-    // Hero farm props: red tractor + barn yard lamp & road lamp
-    setTile(9, 13, TERRAIN.DIRT, OBJECT.TRACTOR);
-    setTile(8, 9, TERRAIN.GRASS, OBJECT.LAMP_POST);
-    setTile(6, 15, TERRAIN.DIRT, OBJECT.LAMP_POST);
-  }
-
-  // 5. Crashed Alien Scout UFO (Top-Right: center at x=16, y=6)
-  // Scorch crash skid marks approaching from East/South-East
-  for (let y = 2; y <= 10; y++) {
-    for (let x = 12; x <= 20; x++) {
-      const dist = Math.hypot(x - 16, y - 6);
-      if (dist <= 4.6 && dist > 3.2) {
-        setTile(x, y, rng() < 0.65 ? TERRAIN.SCORCH : TERRAIN.DIRT, OBJECT.NONE);
-      }
+    if (!placed) {
+      cx = Math.min(16, MAP_SIZE - 2 - r);
+      cy = Math.max(6, r + 1);
     }
   }
-  // UFO Saucer structure (octagonal footprint: x 13..19, y 3..9)
-  for (let y = 3; y <= 9; y++) {
-    for (let x = 13; x <= 19; x++) {
-      const dx = Math.abs(x - 16);
-      const dy = Math.abs(y - 6);
-      // Cut corners for saucer octagon shape
-      if (dx === 3 && dy === 3) continue;
+  const doorSide = rng() < 0.5 ? 'S' : 'W';
+  const doorVec = doorSide === 'S' ? { x: 0, y: 1 } : { x: -1, y: 0 };
+  const backVec = { x: -doorVec.x, y: -doorVec.y };
+  const perpVec = doorSide === 'S' ? { x: 1, y: 0 } : { x: 0, y: 1 };
+  const doorPos = { x: cx + doorVec.x * r, y: cy + doorVec.y * r };
 
-      const isHull = dx === 3 || dy === 3 || (dx === 2 && dy === 2);
-      // South-facing alien airlock door at (16, 9) and West breach/door at (13, 6)
-      const isSouthDoor = x === 16 && y === 9;
-      const isWestBreach = x === 13 && y === 6;
-
-      if (isSouthDoor) {
-        setTile(x, y, TERRAIN.UFO_FLOOR, OBJECT.UFO_DOOR_CLOSED);
-      } else if (isWestBreach) {
-        if (missionKind === 'landed_ufo') {
-          setTile(x, y, TERRAIN.UFO_FLOOR, OBJECT.UFO_WALL); // Intact landed saucer!
-        } else {
-          setTile(x, y, TERRAIN.SCORCH, OBJECT.RUBBLE); // Crash breach!
+  // Scorch marks around the hull (heavy when crashed, light skid marks when landed)
+  if (biome !== 'bunker_1962') {
+    const scorchChance = missionKind === 'crash_site' ? 0.65 : 0.3;
+    for (let y = cy - r - 2; y <= cy + r + 2; y++) {
+      for (let x = cx - r - 2; x <= cx + r + 2; x++) {
+        if (!inBounds(x, y) || R[y][x] === 2) continue;
+        const d = dist(x, y, cx, cy);
+        if (d <= r + 1.6 && d > r + 0.2) {
+          setTile(x, y, rng() < scorchChance ? TERRAIN.SCORCH : TERRAIN.DIRT, OBJECT.NONE);
         }
-      } else if (isHull) {
+      }
+    }
+  }
+
+  const isHull = (dx, dy) => {
+    const ax = Math.abs(dx);
+    const ay = Math.abs(dy);
+    return ax === r || ay === r || (r >= 3 && ax === r - 1 && ay === r - 1);
+  };
+  const isInterior = (dx, dy) => {
+    const ax = Math.abs(dx);
+    const ay = Math.abs(dy);
+    return ax < r && ay < r && !(r >= 3 && ax === r - 1 && ay === r - 1);
+  };
+
+  // Crash breach: random side that is NOT the door
+  let breachPos = null;
+  if (missionKind === 'crash_site') {
+    const sides = [
+      { x: cx, y: cy - r },
+      { x: cx + r, y: cy },
+      doorSide === 'S' ? { x: cx - r, y: cy } : { x: cx, y: cy + r },
+    ];
+    breachPos = pick(sides);
+  }
+
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      if (Math.abs(dx) === r && Math.abs(dy) === r) continue; // octagon cut corner
+      const x = cx + dx;
+      const y = cy + dy;
+      if (!inBounds(x, y)) continue;
+      if (x === doorPos.x && y === doorPos.y) {
+        setTile(x, y, TERRAIN.UFO_FLOOR, OBJECT.UFO_DOOR_CLOSED);
+      } else if (breachPos && x === breachPos.x && y === breachPos.y) {
+        setTile(x, y, TERRAIN.SCORCH, OBJECT.RUBBLE);
+      } else if (isHull(dx, dy)) {
         setTile(x, y, TERRAIN.UFO_FLOOR, OBJECT.UFO_WALL);
       } else {
         setTile(x, y, TERRAIN.UFO_FLOOR, OBJECT.NONE);
       }
     }
   }
-  // Centerpiece inside saucer / inner chamber: Glowing Power Core or the 1962 Emerald Monolith!
-  setTile(16, 6, TERRAIN.UFO_FLOOR, biome === 'bunker_1962' ? OBJECT.MONOLITH : OBJECT.UFO_CORE);
-  // Glowing alien consoles inside the saucer for interior cover & HD-2D detail
-  setTile(15, 7, TERRAIN.UFO_FLOOR, OBJECT.UFO_CONSOLE);
-  setTile(17, 7, TERRAIN.UFO_FLOOR, OBJECT.UFO_CONSOLE);
-  if (biome === 'bunker_1962') {
-    setTile(15, 4, TERRAIN.UFO_FLOOR, OBJECT.UFO_CONSOLE);
-    setTile(17, 4, TERRAIN.UFO_FLOOR, OBJECT.UFO_CONSOLE);
-  }
+  mark(cx - r - 2, cy - r - 2, cx + r + 2, cy + r + 2, 2);
 
-  // Atmospheric UFO crash site fires & rising smoke plumes!
-  const crashFires =
-    missionKind === 'landed_ufo'
-      ? [[16, 10, 0, 1]] // Eerie landing exhaust haze only
-      : missionKind === 'final_bunker'
-      ? [
-          [13, 6, 3, 3],
-          [12, 7, 2, 2],
-          [18, 9, 3, 3],
-          [14, 10, 2, 2],
-          [19, 6, 2, 2],
-        ]
-      : [
-          [13, 6, 3, 3], // Breach smoking & burning
-          [12, 7, 2, 2], // Scorched grass burning near crash
-          [18, 9, 2, 2], // South-east hull debris fire
-          [14, 10, 1, 2], // Smoldering crater edge
-        ];
-  for (const [fx, fy, fireLvl, smokeLvl] of crashFires) {
-    if (grid[fy]?.[fx]) {
-      grid[fy][fx].fire = fireLvl;
-      grid[fy][fx].smoke = smokeLvl;
+  // Core / Monolith + consoles placed on the back wall so the door corridor stays open
+  setTile(cx, cy, TERRAIN.UFO_FLOOR, biome === 'bunker_1962' ? OBJECT.MONOLITH : OBJECT.UFO_CORE);
+  const consoleSpots = [
+    { x: cx + backVec.x + perpVec.x, y: cy + backVec.y + perpVec.y },
+    { x: cx + backVec.x - perpVec.x, y: cy + backVec.y - perpVec.y },
+  ];
+  if (r >= 3) {
+    consoleSpots.push(
+      { x: cx + perpVec.x * 2, y: cy + perpVec.y * 2 },
+      { x: cx - perpVec.x * 2, y: cy - perpVec.y * 2 }
+    );
+  }
+  for (const c of consoleSpots) {
+    if (inBounds(c.x, c.y) && isInterior(c.x - cx, c.y - cy) && grid[c.y][c.x].object === OBJECT.NONE) {
+      setTile(c.x, c.y, TERRAIN.UFO_FLOOR, OBJECT.UFO_CONSOLE);
     }
   }
 
-  // 6. Scatter biome-appropriate props in open areas (avoiding LZ, building, roads, UFO)
-  const scatterCandidates = [
-    [1, 1], [3, 1], [9, 2], [10, 3], [11, 5],
-    [1, 10], [1, 14], [12, 11], [14, 14], [15, 16],
-    [18, 13], [19, 15], [17, 18], [13, 19], [10, 19],
-    [20, 11], [20, 18], [7, 19], [11, 17],
-  ];
-  for (const [tx, ty] of scatterCandidates) {
-    const t = grid[ty]?.[tx];
-    if (!t || t.object !== OBJECT.NONE) continue;
-    if (biome === 'bunker_1962') {
-      if (t.terrain === TERRAIN.CONCRETE && rng() < 0.42) {
-        setTile(tx, ty, null, rng() < 0.65 ? OBJECT.CRATE : OBJECT.WALL_STONE);
-      }
-    } else if (biome === 'blackout_town') {
-      if (t.terrain === TERRAIN.GRASS && rng() < 0.58) {
-        setTile(tx, ty, null, rng() < 0.72 ? OBJECT.TREE : OBJECT.CRATE);
-      }
-    } else if (t.terrain === TERRAIN.GRASS && rng() < 0.72) {
-      setTile(tx, ty, null, rng() < 0.8 ? OBJECT.TREE : OBJECT.HAY_BALE);
+  // Fires & smoke around the wreck
+  const lightFire = (x, y, fire, smoke) => {
+    if (inBounds(x, y) && grid[y][x].object !== OBJECT.UFO_WALL && grid[y][x].terrain !== TERRAIN.SKYRANGER) {
+      grid[y][x].fire = Math.max(grid[y][x].fire, fire);
+      grid[y][x].smoke = Math.max(grid[y][x].smoke, smoke);
+    }
+  };
+  if (missionKind === 'crash_site' && breachPos) {
+    lightFire(breachPos.x, breachPos.y, 3, 3);
+    for (let i = 0; i < 3; i++) {
+      const ang = rng() * Math.PI * 2;
+      lightFire(
+        Math.round(cx + Math.cos(ang) * (r + 1.2)),
+        Math.round(cy + Math.sin(ang) * (r + 1.2)),
+        rint(1, 2),
+        2
+      );
+    }
+  } else if (missionKind === 'landed_ufo') {
+    lightFire(doorPos.x + doorVec.x, doorPos.y + doorVec.y, 0, 1);
+  } else if (missionKind === 'final_bunker') {
+    for (let i = 0; i < 4; i++) {
+      const ang = rng() * Math.PI * 2;
+      lightFire(
+        Math.round(cx + Math.cos(ang) * (r + 1.4)),
+        Math.round(cy + Math.sin(ang) * (r + 1.4)),
+        rint(2, 3),
+        3
+      );
     }
   }
 
-  // 7. Spawn X-COM / Divisão S-94 Squad on/around Dropship LZ
-  const squadSpawns = [
-    { x: 2, y: 18 },
-    { x: 3, y: 19 },
-    { x: 4, y: 18 },
-    { x: 3, y: 17 },
-  ];
+  // ---------- 4. Modular scenery blocks (placed anywhere free, never blocking the landing) ----------
+  let building = null;
+  const placeBuilding = (minW, maxW, minH, maxH) => {
+    const w = rint(minW, maxW);
+    const h = rint(minH, maxH);
+    const spot = tryPlace(w, h, 1);
+    if (!spot) return null;
+    const floor = biome === 'farm_night' ? TERRAIN.WOOD_FLOOR : TERRAIN.CONCRETE;
+    const wall = biome === 'bunker_1962' ? OBJECT.WALL_STONE : OBJECT.WALL_BARN;
+    const doorBottom = { x: spot.x + rint(1, w - 2), y: spot.y + h - 1 };
+    const sideX = rng() < 0.5 ? spot.x : spot.x + w - 1;
+    const doorSideTile = { x: sideX, y: spot.y + rint(1, h - 2) };
+    for (let y = spot.y; y < spot.y + h; y++) {
+      for (let x = spot.x; x < spot.x + w; x++) {
+        const edge = x === spot.x || x === spot.x + w - 1 || y === spot.y || y === spot.y + h - 1;
+        const isDoor =
+          (x === doorBottom.x && y === doorBottom.y) || (x === doorSideTile.x && y === doorSideTile.y);
+        setTile(x, y, floor, edge && !isDoor ? wall : OBJECT.NONE);
+      }
+    }
+    const props = biome === 'farm_night' ? OBJECT.HAY_BALE : OBJECT.CRATE;
+    for (let i = 0; i < 2; i++) {
+      const px = rint(spot.x + 1, spot.x + w - 2);
+      const py = rint(spot.y + 1, spot.y + h - 2);
+      // keep a walkable cell directly inside each door
+      const nearDoor =
+        (Math.abs(px - doorBottom.x) <= 0 && py === doorBottom.y - 1) ||
+        (Math.abs(py - doorSideTile.y) <= 0 && Math.abs(px - (sideX === spot.x ? spot.x + 1 : spot.x + w - 2)) <= 0);
+      if (!nearDoor) putProp(px, py, props);
+    }
+    return spot;
+  };
 
+  const placePen = () => {
+    const w = rint(4, 6);
+    const h = rint(3, 5);
+    const spot = tryPlace(w, h, 1);
+    if (!spot) return;
+    const gap = { x: spot.x + rint(1, w - 2), y: spot.y + h - 1 };
+    for (let y = spot.y; y < spot.y + h; y++) {
+      for (let x = spot.x; x < spot.x + w; x++) {
+        const edge = x === spot.x || x === spot.x + w - 1 || y === spot.y || y === spot.y + h - 1;
+        if (edge && !(x === gap.x && y === gap.y)) putProp(x, y, OBJECT.FENCE);
+      }
+    }
+    putProp(spot.x + 1, spot.y + 1, OBJECT.HAY_BALE);
+    if (rng() < 0.6) putProp(spot.x + w - 2, spot.y + h - 2, OBJECT.HAY_BALE);
+  };
+
+  const placeOrchard = () => {
+    const w = rint(4, 6);
+    const h = rint(3, 4);
+    const spot = tryPlace(w, h, 1);
+    if (!spot) return;
+    for (let j = 0; j < h; j += 2) {
+      for (let i = 0; i < w; i += 2) {
+        if (rng() < 0.85) putProp(spot.x + i, spot.y + j, OBJECT.TREE);
+      }
+    }
+  };
+
+  const placeWallLine = (object = OBJECT.WALL_STONE) => {
+    const len = rint(4, 7);
+    const horizontal = rng() < 0.5;
+    const spot = tryPlace(horizontal ? len : 1, horizontal ? 1 : len, 1);
+    if (!spot) return;
+    const gapIdx = rint(1, len - 2);
+    for (let i = 0; i < len; i++) {
+      if (i === gapIdx) continue;
+      putProp(spot.x + (horizontal ? i : 0), spot.y + (horizontal ? 0 : i), object);
+    }
+  };
+
+  const placeCrateCluster = () => {
+    const spot = tryPlace(3, 2, 1);
+    if (!spot) return;
+    for (let i = 0; i < 3; i++) {
+      if (rng() < 0.75) putProp(spot.x + rint(0, 2), spot.y + rint(0, 1), OBJECT.CRATE);
+    }
+  };
+
+  const placeTractor = () => {
+    const spot = tryPlace(2, 2, 1);
+    if (!spot) return;
+    putProp(spot.x, spot.y, OBJECT.TRACTOR);
+    putProp(spot.x + 1, spot.y + 1, OBJECT.HAY_BALE);
+  };
+
+  const placeCars = (n) => {
+    for (let i = 0; i < n && roadTiles.length; i++) {
+      const t = pick(roadTiles);
+      if (propOk(t.x, t.y)) putProp(t.x, t.y, OBJECT.CAR);
+    }
+  };
+
+  const placeLamps = (n) => {
+    for (let i = 0; i < n; i++) {
+      for (let tries = 0; tries < 30; tries++) {
+        const x = rint(1, MAP_SIZE - 2);
+        const y = rint(1, MAP_SIZE - 2);
+        const t = grid[y][x];
+        const okTerrain =
+          biome === 'blackout_town'
+            ? t.terrain === TERRAIN.CONCRETE
+            : biome === 'bunker_1962'
+            ? t.terrain === TERRAIN.CONCRETE || t.terrain === TERRAIN.ASPHALT
+            : t.terrain === TERRAIN.GRASS || t.terrain === TERRAIN.DIRT;
+        if (okTerrain && putProp(x, y, OBJECT.LAMP_POST)) break;
+      }
+    }
+  };
+
+  const scatter = (n, pickObject) => {
+    for (let i = 0; i < n; i++) {
+      const x = rint(1, MAP_SIZE - 2);
+      const y = rint(1, MAP_SIZE - 2);
+      if (R[y][x] !== 0) continue;
+      const t = grid[y][x];
+      const obj = pickObject(t);
+      if (obj) putProp(x, y, obj);
+    }
+  };
+
+  if (biome === 'blackout_town') {
+    building = placeBuilding(5, 7, 4, 6);
+    placeBuilding(4, 5, 4, 5);
+    placeCars(3);
+    placeWallLine();
+    placeCrateCluster();
+    placeCrateCluster();
+    placeLamps(4);
+    scatter(40, (t) => (t.terrain === TERRAIN.GRASS && rng() < 0.3 ? (rng() < 0.75 ? OBJECT.TREE : OBJECT.CRATE) : null));
+  } else if (biome === 'bunker_1962') {
+    building = placeBuilding(5, 6, 4, 5);
+    placeWallLine();
+    placeWallLine();
+    placeWallLine();
+    placeCrateCluster();
+    placeCrateCluster();
+    placeCrateCluster();
+    placeLamps(3);
+    scatter(40, (t) =>
+      t.terrain === TERRAIN.CONCRETE && rng() < 0.25 ? (rng() < 0.65 ? OBJECT.CRATE : OBJECT.WALL_STONE) : null
+    );
+  } else {
+    building = placeBuilding(5, 7, 4, 6);
+    placePen();
+    placeOrchard();
+    placeWallLine();
+    placeWallLine();
+    placeTractor();
+    placeLamps(2);
+    scatter(50, (t) =>
+      t.terrain === TERRAIN.GRASS && rng() < 0.4 ? (rng() < 0.8 ? OBJECT.TREE : OBJECT.HAY_BALE) : null
+    );
+  }
+
+  // ---------- 5. Reachability from the landing zone (4-neighbour flood fill) ----------
+  const passable = (x, y) => {
+    const t = grid[y][x];
+    if (t.object === OBJECT.NONE) return true;
+    if (t.object === OBJECT.UFO_DOOR_CLOSED || t.object === OBJECT.RUBBLE) return true;
+    const props = OBJECT_PROPS[t.object];
+    return !(props && props.blocksMove);
+  };
+  const reach = Array.from({ length: MAP_SIZE }, () => Array(MAP_SIZE).fill(false));
+  {
+    const queue = [{ x: LZ_CENTER.x, y: LZ_CENTER.y }];
+    reach[LZ_CENTER.y][LZ_CENTER.x] = true;
+    while (queue.length) {
+      const c = queue.shift();
+      for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = c.x + ox;
+        const ny = c.y + oy;
+        if (inBounds(nx, ny) && !reach[ny][nx] && passable(nx, ny)) {
+          reach[ny][nx] = true;
+          queue.push({ x: nx, y: ny });
+        }
+      }
+    }
+  }
+
+  // ---------- 6. Squad ----------
   const squadSource =
     Array.isArray(customSquad) && customSquad.length > 0
       ? customSquad.slice(0, 4)
       : INITIAL_SQUAD_TEMPLATES;
 
   const units = squadSource.map((tpl, idx) => {
-    const pos = squadSpawns[idx % squadSpawns.length];
+    const pos = SQUAD_SPAWNS[idx % SQUAD_SPAWNS.length];
     const weaponId = WEAPONS[tpl.weaponId] ? tpl.weaponId : 'rifle';
     const weapon = WEAPONS[weaponId];
     return {
@@ -310,7 +529,7 @@ export function generateCrashSiteMission(seed = Date.now(), options = {}) {
       team: 'xcom',
       x: pos.x,
       y: pos.y,
-      facing: 1, // Facing North-East toward farm/UFO
+      facing: 1,
       hp: tpl.maxHp,
       tu: tpl.maxTu,
       accuracy: (tpl.accuracy || 66) + accuracyBonus,
@@ -320,33 +539,112 @@ export function generateCrashSiteMission(seed = Date.now(), options = {}) {
       flares: tpl.flares ?? 2,
       kneeling: false,
       alive: true,
-      reservedTuMode: 'none', // 'none' | 'snap' | 'aimed'
+      reservedTuMode: 'none',
       kills: 0,
     };
   });
 
-  // 8. Spawn Sectoid Alien Garrison (4–8 Sectoids scaled by UFO / Mission type)
-  const allAlienSpawns = [
-    // Inside the UFO saucer (leader always included!)
-    { x: 17, y: 5, isLeader: true, name: missionKind === 'final_bunker' ? 'Comandante do Monólito' : 'Sectoid Líder' },
-    { x: 15, y: 5, isLeader: false, name: 'Sectoid Engenheiro' },
-    // Guarding UFO perimeter
-    { x: 14, y: 11, isLeader: false, name: 'Sectoid Soldado' },
-    // Near the barn / orchard ambush
-    { x: 5, y: 6, isLeader: false, name: 'Sectoid Batedor' },
-    { x: 10, y: 9, isLeader: false, name: 'Sectoid Soldado' },
-    { x: 18, y: 11, isLeader: false, name: 'Sectoid Patrulha' },
-    // Heavy / Landed UFO reinforcements
-    { x: 16, y: 4, isLeader: missionKind === 'final_bunker', name: missionKind === 'final_bunker' ? 'Guarda Psíquico' : 'Sectoid Veterano' },
-    { x: 9, y: 5, isLeader: false, name: 'Sectoid Caçador' },
-  ];
+  // ---------- 7. Alien garrison placed relative to the UFO (never fixed coordinates) ----------
+  const count = Math.max(3, Math.min(8, alienCount));
+  const taken = [];
+  const farFromTaken = (x, y, gap) => taken.every((t) => dist(x, y, t.x, t.y) >= gap);
+  const walkableFloor = (x, y) =>
+    reach[y][x] &&
+    grid[y][x].object === OBJECT.NONE &&
+    grid[y][x].terrain !== TERRAIN.SKYRANGER &&
+    grid[y][x].fire === 0;
 
-  const count = Math.max(3, Math.min(allAlienSpawns.length, alienCount));
-  const alienSpawns = allAlienSpawns.slice(0, count);
+  const interior = [];
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      const x = cx + dx;
+      const y = cy + dy;
+      if (inBounds(x, y) && isInterior(dx, dy) && walkableFloor(x, y)) interior.push({ x, y });
+    }
+  }
+  interior.sort((a, b) => dist(a.x, a.y, cx, cy) - dist(b.x, b.y, cx, cy) + (rng() - 0.5) * 0.6);
+
+  const insideTarget =
+    missionKind === 'landed_ufo'
+      ? Math.ceil(count * 0.55)
+      : missionKind === 'final_bunker'
+      ? Math.ceil(count * 0.5)
+      : Math.ceil(count * 0.4);
+  const insideCount = Math.max(1, Math.min(interior.length, insideTarget, Math.max(1, count - 1)));
+
+  const alienSpawns = [];
+  const bunker = missionKind === 'final_bunker';
+  for (let i = 0; i < insideCount; i++) {
+    const spot = interior[i];
+    taken.push(spot);
+    alienSpawns.push({
+      x: spot.x,
+      y: spot.y,
+      isLeader: i === 0 || (bunker && i === 1),
+      name:
+        i === 0
+          ? bunker
+            ? 'Comandante do Monólito'
+            : 'Sectoid Líder'
+          : bunker && i === 1
+          ? 'Guarda Psíquico'
+          : 'Sectoid Engenheiro',
+    });
+  }
+
+  const outsideNeeded = count - alienSpawns.length;
+  // One ambusher inside the farm building / store when available
+  if (building && outsideNeeded >= 2) {
+    const cells = [];
+    for (let y = building.y + 1; y < building.y + building.h - 1; y++) {
+      for (let x = building.x + 1; x < building.x + building.w - 1; x++) {
+        if (walkableFloor(x, y)) cells.push({ x, y });
+      }
+    }
+    if (cells.length) {
+      const spot = pick(cells);
+      taken.push(spot);
+      alienSpawns.push({ x: spot.x, y: spot.y, isLeader: false, name: OUTSIDE_NAMES[0] });
+    }
+  }
+
+  const gatherOutside = (minR, maxR, minLz, gap) => {
+    const cand = [];
+    for (let y = 0; y < MAP_SIZE; y++) {
+      for (let x = 0; x < MAP_SIZE; x++) {
+        const d = dist(x, y, cx, cy);
+        if (
+          walkableFloor(x, y) &&
+          grid[y][x].terrain !== TERRAIN.UFO_FLOOR &&
+          d >= minR &&
+          d <= maxR &&
+          dist(x, y, LZ_CENTER.x, LZ_CENTER.y) >= minLz &&
+          farFromTaken(x, y, gap)
+        ) {
+          cand.push({ x, y });
+        }
+      }
+    }
+    return cand;
+  };
+
+  let guard = 0;
+  while (alienSpawns.length < count && guard++ < 40) {
+    let cand = gatherOutside(r + 2, r + 8, 9, 2.5);
+    if (!cand.length) cand = gatherOutside(r + 1, r + 12, 8, 1.5);
+    if (!cand.length) cand = gatherOutside(r + 1, 30, 6, 1);
+    if (!cand.length) break;
+    const spot = pick(cand);
+    taken.push(spot);
+    alienSpawns.push({
+      x: spot.x,
+      y: spot.y,
+      isLeader: false,
+      name: OUTSIDE_NAMES[(alienSpawns.length - 1) % OUTSIDE_NAMES.length],
+    });
+  }
 
   alienSpawns.forEach((sp, i) => {
-    // Ensure spawn tile is passable
-    setTile(sp.x, sp.y, null, OBJECT.NONE);
     const weaponId = sp.isLeader ? 'plasma_rifle' : 'plasma_pistol';
     const weapon = WEAPONS[weaponId];
     const baseHp = sp.isLeader ? 54 : 38;
@@ -366,7 +664,7 @@ export function generateCrashSiteMission(seed = Date.now(), options = {}) {
       isLeader: sp.isLeader,
       x: sp.x,
       y: sp.y,
-      facing: 5, // Facing South-West toward LZ
+      facing: 5,
       hp: startHp,
       maxHp,
       tu: maxTu,
@@ -386,11 +684,17 @@ export function generateCrashSiteMission(seed = Date.now(), options = {}) {
     });
   });
 
-  return {
+  const mission = {
     seed,
     biome,
     grid,
     units,
+    ufo: { cx, cy, r, ufoClass, doorSide },
+    landmarks: {
+      building: building
+        ? { x: building.x + building.w / 2 - 0.5, y: building.y + building.h / 2 - 0.5 }
+        : null,
+    },
     turn: 1,
     activeTeam: 'xcom',
     stats: {
@@ -403,4 +707,18 @@ export function generateCrashSiteMission(seed = Date.now(), options = {}) {
       objectsDestroyed: 0,
     },
   };
+
+  // Valid when every alien stands on a tile the squad can reach (UFO door counts as passable)
+  const valid = alienSpawns.length >= Math.min(count, 3) && insideCount >= 1;
+  return { mission, valid };
+}
+
+export function generateCrashSiteMission(seed = Date.now(), options = {}) {
+  let last = null;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const res = buildMission(seed + attempt * 7919, options);
+    last = res;
+    if (res.valid) return res.mission;
+  }
+  return last.mission;
 }
