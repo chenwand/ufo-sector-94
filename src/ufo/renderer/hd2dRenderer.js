@@ -1,0 +1,1128 @@
+// UFO: SECTOR 94 — Three.js 2.5D HD-2D Pixel Art Diorama Renderer (Lemomo / Octopath Style)
+import * as THREE from 'three';
+import {
+  MAP_SIZE,
+  OBJECT,
+  GRENADE_SPEC,
+  FLARE_SPEC,
+} from '../engine/constants.js';
+import { HD2DMaterialLibrary } from './hd2dTextures.js';
+import { HD2DVfxSystem } from './hd2dVfx.js';
+
+const FACING_VECTORS = [
+  [0, -1],  // 0 N
+  [1, -1],  // 1 NE
+  [1, 0],   // 2 E
+  [1, 1],   // 3 SE
+  [0, 1],   // 4 S
+  [-1, 1],  // 5 SW
+  [-1, 0],  // 6 W
+  [-1, -1], // 7 NW
+];
+
+export class HD2DRenderer {
+  constructor(webglCanvas, overlayCanvas = null) {
+    this.canvas = webglCanvas;
+    this.overlayCanvas = overlayCanvas;
+    this.overlayCtx = overlayCanvas ? overlayCanvas.getContext('2d') : null;
+    this.mats = new HD2DMaterialLibrary();
+
+    // Renderer with crisp tone mapping & real-time soft shadows
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: webglCanvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.18;
+
+    // Scene with moody midnight HD-2D atmospheric fog
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x070b14);
+    this.scene.fog = new THREE.FogExp2(0x080d18, 0.019);
+
+    // Telephoto Diorama Perspective Camera (classic Octopath / Triangle Strategy FOV!)
+    this.camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.5, 140);
+    this.camTarget = new THREE.Vector3(5, 0, 16);
+    this.camYaw = Math.PI * 0.25; // Classic 45-deg isometric start angle
+    this.camTargetYaw = Math.PI * 0.25;
+    this.camPitch = 0.72; // ~41 deg elevated diorama tilt
+    this.camDistance = 17.5;
+
+    // Raycaster for exact 3D ground picking
+    this.raycaster = new THREE.Raycaster();
+    this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+    // Groups & pools
+    this.terrainMeshes = [];
+    this.terrainSigs = [];
+    this.objectMap = new Map();
+    this.corpseMap = new Map();
+    this.unitMap = new Map();
+    this.smokeMap = new Map();
+    this.ufoCoreOrb = null;
+    this.ufoCoreRing = null;
+
+    this.setupLights();
+    this.setupGroundGrid();
+    this.setupAtmosphereParticles();
+    this.setupTacticalIndicators();
+    this.setupCombatFXPool();
+    this.vfx = new HD2DVfxSystem(this.scene);
+  }
+
+  spawnExplosion(x, y, radius = 2.3) {
+    this.vfx.spawnExplosion(x, y, radius);
+  }
+
+  spawnImpact(x, y, kind = 'rifle') {
+    this.vfx.spawnImpact(x, y, kind);
+  }
+
+  spawnFootDust(x, y) {
+    this.vfx.spawnFootDust(x, y);
+  }
+
+  setupLights() {
+    // Cool indigo moonlight sky + deep shadow bounce
+    this.hemiLight = new THREE.HemisphereLight(0x88b0eb, 0x162233, 0.85);
+    this.scene.add(this.hemiLight);
+
+    // Directional Moonlight casting crisp real 3D shadows across the farm
+    this.moonLight = new THREE.DirectionalLight(0xb2d4ff, 1.55);
+    this.moonLight.position.set(6, 22, 24);
+    this.moonLight.target.position.set(11, 0, 11);
+    this.moonLight.castShadow = true;
+    this.moonLight.shadow.mapSize.width = 2048;
+    this.moonLight.shadow.mapSize.height = 2048;
+    this.moonLight.shadow.camera.near = 2;
+    this.moonLight.shadow.camera.far = 65;
+    const d = 17;
+    this.moonLight.shadow.camera.left = -d;
+    this.moonLight.shadow.camera.right = d;
+    this.moonLight.shadow.camera.top = d;
+    this.moonLight.shadow.camera.bottom = -d;
+    this.moonLight.shadow.bias = -0.0005;
+    this.scene.add(this.moonLight);
+    this.scene.add(this.moonLight.target);
+
+    // Skyranger LZ Warm Amber Landing Beacon (warm vs cool HD-2D contrast!)
+    this.lzLight = new THREE.PointLight(0xffaa38, 4.5, 9.5, 1.5);
+    this.lzLight.position.set(3, 1.8, 18);
+    this.scene.add(this.lzLight);
+
+    // Crashed UFO Power Core Intense Emerald Glow
+    this.ufoLight = new THREE.PointLight(0x39ff9e, 7.5, 12, 1.4);
+    this.ufoLight.position.set(16, 1.6, 6);
+    this.scene.add(this.ufoLight);
+
+    // Barn Warm Lantern Accent inside/by barn door
+    this.barnLight = new THREE.PointLight(0xffb866, 2.4, 7.5, 1.6);
+    this.barnLight.position.set(5, 1.5, 7.2);
+    this.scene.add(this.barnLight);
+
+    // Active Soldier Tactical Flashlight
+    this.soldierLight = new THREE.PointLight(0xd9eeff, 3.4, 7.2, 1.5);
+    this.soldierLight.position.set(3, 1.3, 18);
+    this.scene.add(this.soldierLight);
+
+    // Dynamic Combat Flash Light (flares on shots & explosions!)
+    this.fxLight = new THREE.PointLight(0xffcc66, 0, 12, 1.4);
+    this.fxLight.position.set(10, 2, 10);
+    this.scene.add(this.fxLight);
+  }
+
+  setupGroundGrid() {
+    this.groundGroup = new THREE.Group();
+    const tileGeo = new THREE.PlaneGeometry(0.992, 0.992);
+    tileGeo.rotateX(-Math.PI / 2);
+
+    // Subtle dark base slab underneath the diorama
+    const baseGeo = new THREE.BoxGeometry(MAP_SIZE + 1.2, 0.8, MAP_SIZE + 1.2);
+    const baseMat = new THREE.MeshStandardMaterial({ color: 0x090e17, roughness: 0.95 });
+    const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+    baseMesh.position.set((MAP_SIZE - 1) / 2, -0.42, (MAP_SIZE - 1) / 2);
+    baseMesh.receiveShadow = true;
+    this.scene.add(baseMesh);
+
+    for (let y = 0; y < MAP_SIZE; y++) {
+      this.terrainMeshes[y] = [];
+      this.terrainSigs[y] = [];
+      for (let x = 0; x < MAP_SIZE; x++) {
+        const mesh = new THREE.Mesh(tileGeo, this.mats.getTerrainMaterial('grass', 0, 'unexplored'));
+        mesh.position.set(x, 0, y);
+        mesh.receiveShadow = true;
+        this.groundGroup.add(mesh);
+        this.terrainMeshes[y][x] = mesh;
+        this.terrainSigs[y][x] = '';
+      }
+    }
+    this.scene.add(this.groundGroup);
+  }
+
+  setupAtmosphereParticles() {
+    const count = 95;
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    this.particleSeeds = [];
+
+    for (let i = 0; i < count; i++) {
+      const isUfoEmber = i < 40;
+      const px = isUfoEmber ? 16 + (Math.random() - 0.5) * 8 : Math.random() * MAP_SIZE;
+      const pz = isUfoEmber ? 6 + (Math.random() - 0.5) * 8 : Math.random() * MAP_SIZE;
+      const py = 0.25 + Math.random() * 2.8;
+      positions[i * 3] = px;
+      positions[i * 3 + 1] = py;
+      positions[i * 3 + 2] = pz;
+
+      const col = isUfoEmber
+        ? i % 2 === 0
+          ? new THREE.Color(0x5cff9d)
+          : new THREE.Color(0xff922b)
+        : new THREE.Color(0xffdf7a);
+      colors[i * 3] = col.r;
+      colors[i * 3 + 1] = col.g;
+      colors[i * 3 + 2] = col.b;
+
+      this.particleSeeds.push({
+        baseX: px,
+        baseZ: pz,
+        speed: 0.25 + Math.random() * 0.45,
+        phase: Math.random() * Math.PI * 2,
+        isUfoEmber,
+      });
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const mat = new THREE.PointsMaterial({
+      size: 0.14,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.82,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.particles = new THREE.Points(geo, mat);
+    this.scene.add(this.particles);
+  }
+
+  setupTacticalIndicators() {
+    // Hovered tile glowing frame
+    const hoverGeo = new THREE.RingGeometry(0.38, 0.48, 4);
+    hoverGeo.rotateX(-Math.PI / 2);
+    hoverGeo.rotateY(Math.PI / 4);
+    this.hoverMat = new THREE.MeshBasicMaterial({
+      color: 0x69f0ae,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.hoverMesh = new THREE.Mesh(hoverGeo, this.hoverMat);
+    this.hoverMesh.position.y = 0.03;
+    this.hoverMesh.visible = false;
+    this.scene.add(this.hoverMesh);
+
+    // Selected soldier glowing yellow ring + floating 3D chevron crystal
+    const selRingGeo = new THREE.RingGeometry(0.36, 0.46, 24);
+    selRingGeo.rotateX(-Math.PI / 2);
+    this.selRing = new THREE.Mesh(
+      selRingGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0xffe042,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    this.selRing.position.y = 0.035;
+    this.selRing.visible = false;
+    this.scene.add(this.selRing);
+
+    const chevGeo = new THREE.OctahedronGeometry(0.14, 0);
+    this.selChevron = new THREE.Mesh(
+      chevGeo,
+      new THREE.MeshBasicMaterial({ color: 0xffe042 })
+    );
+    this.selChevron.visible = false;
+    this.scene.add(this.selChevron);
+
+    // Pooled A* Path Dots (zero per-frame geometry/material allocations!)
+    this.pathGroup = new THREE.Group();
+    this.scene.add(this.pathGroup);
+    this.pathDotGeo = new THREE.SphereGeometry(0.11, 8, 8);
+    this.pathDotMats = {
+      ok: new THREE.MeshBasicMaterial({ color: 0x4ef068 }),
+      reserved: new THREE.MeshBasicMaterial({ color: 0xffa940 }),
+      over: new THREE.MeshBasicMaterial({ color: 0xff4d4f }),
+    };
+    this.pathDotPool = [];
+    for (let i = 0; i < 48; i++) {
+      const m = new THREE.Mesh(this.pathDotGeo, this.pathDotMats.ok);
+      m.visible = false;
+      this.pathGroup.add(m);
+      this.pathDotPool.push(m);
+    }
+
+    // Pooled AoE / Flare Radius Tiles (up to 121 tiles, zero per-frame allocations!)
+    this.aoeGroup = new THREE.Group();
+    this.scene.add(this.aoeGroup);
+    this.aoeTileGeo = new THREE.PlaneGeometry(0.92, 0.92);
+    this.aoeTileGeo.rotateX(-Math.PI / 2);
+    this.aoeMats = {
+      grenade: new THREE.MeshBasicMaterial({
+        color: 0xff522a,
+        transparent: true,
+        opacity: 0.32,
+        depthWrite: false,
+      }),
+      flare: new THREE.MeshBasicMaterial({
+        color: 0xff922b,
+        transparent: true,
+        opacity: 0.18,
+        depthWrite: false,
+      }),
+    };
+    this.aoeTilePool = [];
+    for (let i = 0; i < 121; i++) {
+      const m = new THREE.Mesh(this.aoeTileGeo, this.aoeMats.grenade);
+      m.visible = false;
+      this.aoeGroup.add(m);
+      this.aoeTilePool.push(m);
+    }
+
+    // Pre-allocated Aim / Grenade / Flare 3D trajectory line (17 points max, updated in-place!)
+    const aimPositions = new Float32Array(17 * 3);
+    const lineGeo = new THREE.BufferGeometry();
+    lineGeo.setAttribute('position', new THREE.BufferAttribute(aimPositions, 3));
+    lineGeo.setDrawRange(0, 0);
+    this.aimLineMat = new THREE.LineBasicMaterial({ color: 0xffe042, transparent: true, opacity: 0.85 });
+    this.aimLine = new THREE.Line(lineGeo, this.aimLineMat);
+    this.aimLine.frustumCulled = false;
+    this.aimLine.visible = false;
+    this.scene.add(this.aimLine);
+  }
+
+  setupCombatFXPool() {
+    this.fxGroup = new THREE.Group();
+    this.scene.add(this.fxGroup);
+
+    // Reusable projectile geometries & materials (zero per-frame GPU leaks!)
+    this.fxGeos = {
+      grenade: new THREE.DodecahedronGeometry(0.14, 0),
+      laser: new THREE.CylinderGeometry(0.04, 0.04, 1, 6),
+      plasma: new THREE.SphereGeometry(0.14, 8, 8),
+      bullet: new THREE.SphereGeometry(0.09, 8, 8),
+    };
+    this.fxMats = {
+      grenade: new THREE.MeshStandardMaterial({ color: 0x37b24d, emissive: 0x1b4d24, roughness: 0.4 }),
+      flare: new THREE.MeshBasicMaterial({ color: 0xff595e }),
+      laser: new THREE.MeshBasicMaterial({ color: 0xff3b30 }),
+      plasma: new THREE.MeshBasicMaterial({ color: 0x39ff14 }),
+      heavy: new THREE.MeshBasicMaterial({ color: 0xff922b }),
+      bullet: new THREE.MeshBasicMaterial({ color: 0xffe066 }),
+      trailPlasma: new THREE.LineBasicMaterial({ color: 0x39ff14 }),
+      trailHeavy: new THREE.LineBasicMaterial({ color: 0xff922b }),
+      trailBullet: new THREE.LineBasicMaterial({ color: 0xffe066 }),
+    };
+
+    // Pool of 8 concurrent projectile slots
+    this.projSlots = [];
+    for (let i = 0; i < 8; i++) {
+      const mesh = new THREE.Mesh(this.fxGeos.bullet, this.fxMats.bullet);
+      mesh.visible = false;
+      const trailGeo = new THREE.BufferGeometry();
+      trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+      const trail = new THREE.Line(trailGeo, this.fxMats.trailBullet);
+      trail.frustumCulled = false;
+      trail.visible = false;
+      this.fxGroup.add(mesh, trail);
+      this.projSlots.push({ mesh, trail });
+    }
+  }
+
+  // Build 3D diorama geometry for a given map object type
+  createObjectMesh(objType, visible) {
+    const mat = this.mats.getObjectMaterial(objType, visible);
+    let obj;
+
+    if (objType === OBJECT.WALL_BARN) {
+      const grp = new THREE.Group();
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(0.96, 1.38, 0.96), mat);
+      wall.position.y = 0.69;
+      wall.castShadow = true;
+      wall.receiveShadow = true;
+      grp.add(wall);
+      // Dark timber top trim
+      const cap = new THREE.Mesh(
+        new THREE.BoxGeometry(1.02, 0.12, 1.02),
+        new THREE.MeshStandardMaterial({ color: visible ? 0x3b2016 : 0x1d1312, roughness: 0.92 })
+      );
+      cap.position.y = 1.42;
+      cap.castShadow = true;
+      grp.add(cap);
+      obj = grp;
+    } else if (objType === OBJECT.WALL_STONE) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.56, 0.9), mat);
+      mesh.position.y = 0.28;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      obj = mesh;
+    } else if (objType === OBJECT.HAY_BALE) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.52, 0.72), mat);
+      mesh.position.y = 0.26;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      obj = mesh;
+    } else if (objType === OBJECT.FENCE) {
+      const grp = new THREE.Group();
+      const postGeo = new THREE.BoxGeometry(0.14, 0.55, 0.14);
+      const railGeo = new THREE.BoxGeometry(0.94, 0.1, 0.08);
+      const p1 = new THREE.Mesh(postGeo, mat);
+      p1.position.set(-0.36, 0.275, 0);
+      p1.castShadow = true;
+      const p2 = new THREE.Mesh(postGeo, mat);
+      p2.position.set(0.36, 0.275, 0);
+      p2.castShadow = true;
+      const r1 = new THREE.Mesh(railGeo, mat);
+      r1.position.set(0, 0.42, 0);
+      r1.castShadow = true;
+      const r2 = new THREE.Mesh(railGeo, mat);
+      r2.position.set(0, 0.22, 0);
+      r2.castShadow = true;
+      grp.add(p1, p2, r1, r2);
+      obj = grp;
+    } else if (objType === OBJECT.TREE) {
+      // Crossed double paper-cutout pixel pine planes -> looks rich from EVERY orbit angle + casts 3D pine shadow!
+      const grp = new THREE.Group();
+      const tMat = visible ? this.mats.treeMatVisible : this.mats.treeMatDim;
+      const planeGeo = new THREE.PlaneGeometry(1.55, 2.2);
+      const p1 = new THREE.Mesh(planeGeo, tMat);
+      p1.position.y = 1.05;
+      p1.castShadow = true;
+      p1.receiveShadow = true;
+      const p2 = new THREE.Mesh(planeGeo, tMat);
+      p2.position.y = 1.05;
+      p2.rotation.y = Math.PI / 2;
+      p2.castShadow = true;
+      p2.receiveShadow = true;
+      grp.add(p1, p2);
+      obj = grp;
+    } else if (objType === OBJECT.UFO_WALL) {
+      const grp = new THREE.Group();
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(0.98, 1.56, 0.98), mat);
+      hull.position.y = 0.78;
+      hull.castShadow = true;
+      hull.receiveShadow = true;
+      grp.add(hull);
+      // Angled top saucer rim plate
+      const rim = new THREE.Mesh(
+        new THREE.BoxGeometry(0.84, 0.18, 0.84),
+        new THREE.MeshStandardMaterial({
+          color: visible ? 0x6f7f9e : 0x2b3242,
+          roughness: 0.35,
+          metalness: 0.65,
+        })
+      );
+      rim.position.y = 1.64;
+      rim.castShadow = true;
+      grp.add(rim);
+      obj = grp;
+    } else if (objType === OBJECT.UFO_DOOR_CLOSED) {
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.94, 1.48, 0.94), mat);
+      door.position.y = 0.74;
+      door.castShadow = true;
+      door.receiveShadow = true;
+      obj = door;
+    } else if (objType === OBJECT.UFO_DOOR_OPEN) {
+      const thresh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.96, 0.06, 0.96),
+        new THREE.MeshStandardMaterial({
+          color: 0x214a4a,
+          emissive: 0x39ffa0,
+          emissiveIntensity: visible ? 0.8 : 0.15,
+          roughness: 0.4,
+        })
+      );
+      thresh.position.y = 0.03;
+      obj = thresh;
+    } else if (objType === OBJECT.UFO_CORE) {
+      const grp = new THREE.Group();
+      const ped = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.36, 0.44, 0.42, 8),
+        new THREE.MeshStandardMaterial({ color: visible ? 0x52627a : 0x242c38, metalness: 0.6, roughness: 0.4 })
+      );
+      ped.position.y = 0.21;
+      ped.castShadow = true;
+      grp.add(ped);
+
+      const orb = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.28, 1),
+        new THREE.MeshStandardMaterial({
+          color: 0x69ffab,
+          emissive: 0x2eff8a,
+          emissiveIntensity: visible ? 2.2 : 0.3,
+          roughness: 0.2,
+        })
+      );
+      orb.position.y = 0.88;
+      grp.add(orb);
+
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.42, 0.035, 8, 24),
+        new THREE.MeshBasicMaterial({ color: visible ? 0x80ffbf : 0x1e5c3a })
+      );
+      ring.position.y = 0.88;
+      ring.rotation.x = Math.PI / 2.6;
+      grp.add(ring);
+
+      this.ufoCoreOrb = orb;
+      this.ufoCoreRing = ring;
+      obj = grp;
+    } else if (objType === OBJECT.RUBBLE) {
+      const grp = new THREE.Group();
+      const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.26), mat);
+      b1.position.set(-0.2, 0.08, 0.12);
+      b1.rotation.y = 0.4;
+      const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 0.28), mat);
+      b2.position.set(0.2, 0.06, -0.14);
+      b2.rotation.y = -0.6;
+      const b3 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.22), mat);
+      b3.position.set(0.05, 0.05, 0.2);
+      grp.add(b1, b2, b3);
+      obj = grp;
+    }
+
+    return obj;
+  }
+
+  // Camera Controls
+  centerOn(gx, gy) {
+    this.camTarget.set(gx, 0, gy);
+  }
+
+  rotateBy(deltaRad) {
+    this.camTargetYaw += deltaRad;
+  }
+
+  zoomBy(factor) {
+    this.camDistance = Math.max(9.5, Math.min(30, this.camDistance * factor));
+  }
+
+  panScreen(dxPx, dyPx) {
+    const scale = this.camDistance * 0.0021;
+    const right = new THREE.Vector3(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));
+    const forward = new THREE.Vector3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw));
+    this.camTarget.addScaledVector(right, -dxPx * scale);
+    this.camTarget.addScaledVector(forward, dyPx * scale);
+    this.clampCameraTarget();
+  }
+
+  panDirectional(forwardAmt, rightAmt, dt) {
+    const speed = this.camDistance * 0.72 * dt;
+    const right = new THREE.Vector3(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));
+    const forward = new THREE.Vector3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw));
+    this.camTarget.addScaledVector(right, rightAmt * speed);
+    this.camTarget.addScaledVector(forward, forwardAmt * speed);
+    this.clampCameraTarget();
+  }
+
+  clampCameraTarget() {
+    this.camTarget.x = Math.max(-1, Math.min(MAP_SIZE, this.camTarget.x));
+    this.camTarget.z = Math.max(-1, Math.min(MAP_SIZE, this.camTarget.z));
+  }
+
+  // Raycast screen pixel -> exact grid (x, y)
+  pickTile(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera({ x: ndcX, y: ndcY }, this.camera);
+    const hit = new THREE.Vector3();
+    if (this.raycaster.ray.intersectPlane(this.groundPlane, hit)) {
+      return { x: Math.round(hit.x), y: Math.round(hit.z) };
+    }
+    return null;
+  }
+
+  // Project 3D world point to 2D overlay canvas pixel coordinates
+  projectToScreen(wx, wy, wz, width, height) {
+    const v = new THREE.Vector3(wx, wy, wz);
+    v.project(this.camera);
+    return {
+      x: (v.x * 0.5 + 0.5) * width,
+      y: (-v.y * 0.5 + 0.5) * height,
+      visible: v.z < 1,
+    };
+  }
+
+  resize(width, height) {
+    const w = Math.max(320, Math.floor(width));
+    const h = Math.max(240, Math.floor(height));
+    if (this._lastW !== w || this._lastH !== h) {
+      this._lastW = w;
+      this._lastH = h;
+      this.renderer.setSize(w, h, false);
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+      if (this.overlayCanvas) {
+        this.overlayCanvas.width = w;
+        this.overlayCanvas.height = h;
+      }
+    }
+  }
+
+  // Sync dynamic world state, animate 3D HD-2D scene, and draw crisp 2D tactical HUD overlay
+  render(width, height, state, uiState, fxState, time, dt = 0.016) {
+    const overlayCtx = this.overlayCtx;
+    this.resize(width, height);
+    const { grid, units } = state;
+    const {
+      selectedUnitId,
+      hoveredTile,
+      actionMode,
+      previewPath,
+      reservedTu,
+      hitPreview,
+    } = uiState;
+
+    // Smoothly interpolate orbit yaw & update HD-2D particle/fire/smoke/shake VFX
+    this.camYaw += (this.camTargetYaw - this.camYaw) * 0.14;
+    this.vfx.update(grid, time, dt, this.camYaw, this.camTarget);
+    const sh = this.vfx.shakeOffset;
+
+    // Position camera around diorama target (+ explosion screen shake!)
+    const horizDist = Math.cos(this.camPitch) * this.camDistance;
+    const vertDist = Math.sin(this.camPitch) * this.camDistance;
+    this.camera.position.set(
+      this.camTarget.x + Math.sin(this.camYaw) * horizDist + sh.x,
+      vertDist + sh.y,
+      this.camTarget.z + Math.cos(this.camYaw) * horizDist + sh.z
+    );
+    this.camera.lookAt(this.camTarget.x + sh.x * 0.5, 0.25 + sh.y * 0.5, this.camTarget.z + sh.z * 0.5);
+
+    // 1. Sync Ground Tiles, 3D Objects, Corpses, Smoke
+    let ufoCoreVisible = false;
+    let ufoCoreAlive = false;
+
+    for (let y = 0; y < MAP_SIZE; y++) {
+      for (let x = 0; x < MAP_SIZE; x++) {
+        const tile = grid[y][x];
+        const visMode = !tile.explored ? 'unexplored' : tile.visible ? 'visible' : 'explored';
+        const sig = `${tile.terrain}_${tile.variant}_${visMode}`;
+        if (this.terrainSigs[y][x] !== sig) {
+          this.terrainSigs[y][x] = sig;
+          this.terrainMeshes[y][x].material = this.mats.getTerrainMaterial(
+            tile.terrain,
+            tile.variant,
+            visMode
+          );
+        }
+
+        const key = `${x},${y}`;
+
+        // 3D Objects
+        const wantObj = tile.explored && tile.object !== OBJECT.NONE;
+        const objSig = wantObj ? `${tile.object}_${tile.visible ? 1 : 0}` : 'none';
+        const existing = this.objectMap.get(key);
+        if (tile.object === OBJECT.UFO_CORE) {
+          ufoCoreAlive = true;
+          if (tile.visible) ufoCoreVisible = true;
+        }
+
+        if (!existing || existing.sig !== objSig) {
+          if (existing?.mesh) this.scene.remove(existing.mesh);
+          if (wantObj) {
+            const mesh = this.createObjectMesh(tile.object, tile.visible);
+            if (mesh) {
+              mesh.position.x = x;
+              mesh.position.z = y;
+              this.scene.add(mesh);
+              this.objectMap.set(key, { sig: objSig, mesh });
+            }
+          } else {
+            this.objectMap.delete(key);
+          }
+        }
+
+        // Corpses on ground
+        const hasCorpse = tile.explored && tile.corpses.length > 0;
+        const cEntry = this.corpseMap.get(key);
+        const cSig = hasCorpse ? `${tile.corpses.length}_${tile.corpses[0].team}_${tile.visible ? 1 : 0}` : 'none';
+        if (!cEntry || cEntry.sig !== cSig) {
+          if (cEntry?.mesh) this.scene.remove(cEntry.mesh);
+          if (hasCorpse) {
+            const c0 = tile.corpses[tile.corpses.length - 1];
+            const decal = new THREE.Mesh(
+              new THREE.PlaneGeometry(0.85, 0.85),
+              this.mats.getCorpseMaterial(c0.team, c0.suitColor)
+            );
+            decal.rotation.x = -Math.PI / 2;
+            decal.position.set(x, 0.025, y);
+            this.scene.add(decal);
+            this.corpseMap.set(key, { sig: cSig, mesh: decal });
+          } else {
+            this.corpseMap.delete(key);
+          }
+        }
+
+        // Smoke & fire plumes are now continuously animated by HD2DVfxSystem!
+      }
+    }
+
+    // 2. Sync Paper-Cutout 2D Pixel-Art Units in 3D Space
+    const animPos = fxState?.movingUnit;
+    const seenUnitIds = new Set();
+
+    for (const u of units) {
+      const gx = animPos && animPos.id === u.id ? animPos.gx : u.x;
+      const gy = animPos && animPos.id === u.id ? animPos.gy : u.y;
+      const tileVis = grid[Math.round(gy)]?.[Math.round(gx)]?.visible;
+      const shouldShow = u.alive && (u.team === 'xcom' || tileVis);
+
+      if (!shouldShow) {
+        const old = this.unitMap.get(u.id);
+        if (old) old.mesh.visible = false;
+        continue;
+      }
+
+      seenUnitIds.add(u.id);
+      const isMoving = Boolean(animPos && animPos.id === u.id);
+
+      // Compute relative facing compared to camera's right vector so sprite flips naturally when orbiting!
+      const [fdx, fdz] = FACING_VECTORS[((u.facing % 8) + 8) % 8];
+      const camRightX = Math.cos(this.camYaw);
+      const camRightZ = -Math.sin(this.camYaw);
+      const flipX = fdx * camRightX + fdz * camRightZ < -0.05;
+
+      let entry = this.unitMap.get(u.id);
+      if (!entry) {
+        const mat = this.mats.getUnitMaterial(u);
+        const geo = new THREE.PlaneGeometry(1.38, 1.38);
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        this.scene.add(mesh);
+        entry = {
+          mesh,
+          lastPose: 'idle',
+          baseEmissive: mat.emissive.clone(),
+          baseEmissiveIntensity: mat.emissiveIntensity,
+        };
+        this.unitMap.set(u.id, entry);
+      }
+
+      // 5-state HD-2D sprite animation machine: shoot -> walk1/idle/walk2/idle -> kneel -> idle
+      const recoilStart = fxState?.recoils?.get(u.id);
+      const isShooting = Boolean(recoilStart && time - recoilStart < 210);
+      let pose = 'idle';
+      if (isShooting) {
+        pose = 'shoot';
+      } else if (isMoving) {
+        const walkCycle = ['walk1', 'idle', 'walk2', 'idle'];
+        pose = walkCycle[Math.floor(time / 85) % walkCycle.length];
+      } else if (u.kneeling) {
+        pose = 'kneel';
+      }
+
+      if (entry.lastPose !== pose) {
+        entry.lastPose = pose;
+        entry.mesh.material.map = this.mats.getUnitTexture(u, pose);
+        entry.mesh.material.needsUpdate = true;
+      }
+
+      // Subtle physical polish on top of real pixel frames (gentle breath, light stride hop, crisp recoil)
+      const phaseSeed = u.x * 1.7 + u.y * 2.3;
+      let scaleY = pose === 'idle' ? 1.0 + Math.sin(time * 0.004 + phaseSeed) * 0.014 : 1.0;
+      let scaleX = 1.0;
+      let hopY = 0;
+      let leanZ = 0;
+
+      if (isMoving) {
+        const stride = time * 0.024;
+        hopY = Math.abs(Math.sin(stride)) * 0.065;
+        leanZ = Math.sin(stride) * 0.045 * (flipX ? -1 : 1);
+      }
+
+      if (isShooting) {
+        const rp = 1 - (time - recoilStart) / 210;
+        leanZ += (flipX ? -0.09 : 0.09) * rp;
+      }
+
+      const flashStart = fxState?.hitFlashes?.get(u.id);
+      if (flashStart && time - flashStart < 230) {
+        const fp = 1 - (time - flashStart) / 230;
+        entry.mesh.material.emissive.set(fp > 0.5 ? '#ffffff' : '#ff2a2a');
+        entry.mesh.material.emissiveIntensity = 1.9 * fp + 0.4;
+      } else {
+        entry.mesh.material.emissive.copy(entry.baseEmissive);
+        entry.mesh.material.emissiveIntensity = entry.baseEmissiveIntensity;
+      }
+
+      entry.mesh.visible = true;
+      const spriteH = 1.38 * scaleY;
+      entry.mesh.scale.set(flipX ? -scaleX : scaleX, scaleY, 1);
+      entry.mesh.position.set(gx, spriteH * 0.47 + hopY, gy);
+      // Billboard faces the camera horizontally (authentic HD-2D paper cut-out!)
+      entry.mesh.rotation.set(0, this.camYaw, leanZ);
+    }
+
+    // Remove stale units (e.g. after map reset)
+    for (const [id, entry] of this.unitMap.entries()) {
+      if (!seenUnitIds.has(id) && !units.some((u) => u.id === id)) {
+        this.scene.remove(entry.mesh);
+        this.unitMap.delete(id);
+      }
+    }
+
+    // 3. Animate Dynamic Lights, UFO Reactor & Atmospheric Particles
+    this.lzLight.intensity = 4.0 + Math.sin(time * 0.004) * 0.9;
+    this.ufoLight.intensity = ufoCoreAlive
+      ? (ufoCoreVisible ? 7.5 : 2.2) + Math.sin(time * 0.006) * 1.6
+      : 0;
+    if (this.ufoCoreOrb) {
+      this.ufoCoreOrb.rotation.y = time * 0.0018;
+      this.ufoCoreOrb.position.y = 0.88 + Math.sin(time * 0.004) * 0.08;
+    }
+    if (this.ufoCoreRing) {
+      this.ufoCoreRing.rotation.z = time * 0.0025;
+    }
+
+    const sel = units.find((u) => u.id === selectedUnitId && u.alive);
+    if (sel) {
+      const sgx = animPos && animPos.id === sel.id ? animPos.gx : sel.x;
+      const sgy = animPos && animPos.id === sel.id ? animPos.gy : sel.y;
+      const [fdx, fdz] = FACING_VECTORS[((sel.facing % 8) + 8) % 8];
+      this.soldierLight.intensity = 3.4;
+      this.soldierLight.position.set(sgx + fdx * 1.1, 1.35, sgy + fdz * 1.1);
+
+      this.selRing.visible = true;
+      this.selRing.position.set(sgx, 0.035, sgy);
+      this.selRing.scale.setScalar(0.95 + Math.sin(time * 0.007) * 0.06);
+
+      this.selChevron.visible = true;
+      this.selChevron.position.set(sgx, 1.58 + Math.sin(time * 0.007) * 0.09, sgy);
+      this.selChevron.rotation.y = time * 0.003;
+    } else {
+      this.soldierLight.intensity = 0;
+      this.selRing.visible = false;
+      this.selChevron.visible = false;
+    }
+
+    // Drift 3D fireflies & embers
+    const posAttr = this.particles.geometry.attributes.position;
+    for (let i = 0; i < this.particleSeeds.length; i++) {
+      const s = this.particleSeeds[i];
+      const t = time * 0.001 * s.speed + s.phase;
+      posAttr.setXYZ(
+        i,
+        s.baseX + Math.sin(t) * 0.6,
+        s.isUfoEmber ? ((t * 0.7) % 3.2) + 0.15 : 0.45 + Math.sin(t * 1.3) * 0.35,
+        s.baseZ + Math.cos(t * 0.9) * 0.6
+      );
+    }
+    posAttr.needsUpdate = true;
+
+    // 4. Tactical 3D Indicators (Hover, A* Path Dots, Grenade AoE, Aim Line)
+    if (hoveredTile && grid[hoveredTile.y]?.[hoveredTile.x]?.explored) {
+      this.hoverMesh.visible = true;
+      this.hoverMesh.position.set(hoveredTile.x, 0.035, hoveredTile.y);
+      this.hoverMat.color.setHex(actionMode !== 'move' ? 0xff4d4f : 0x69f0ae);
+    } else {
+      this.hoverMesh.visible = false;
+    }
+
+    // Update pooled A* path dots (0 allocations!)
+    for (let i = 0; i < this.pathDotPool.length; i++) {
+      this.pathDotPool[i].visible = false;
+    }
+    if (actionMode === 'move' && previewPath?.path?.length && sel) {
+      const steps = previewPath.path;
+      const count = Math.min(steps.length, this.pathDotPool.length);
+      for (let idx = 0; idx < count; idx++) {
+        const step = steps[idx];
+        const rem = sel.tu - step.cumTu;
+        const m = this.pathDotPool[idx];
+        m.material = rem < 0 ? this.pathDotMats.over : rem < reservedTu ? this.pathDotMats.reserved : this.pathDotMats.ok;
+        m.position.set(step.x, 0.14, step.y);
+        m.scale.setScalar(idx === steps.length - 1 ? 1.45 : 1.0);
+        m.visible = true;
+      }
+    }
+
+    // Update pooled AoE / Flare highlight tiles (0 allocations!)
+    for (let i = 0; i < this.aoeTilePool.length; i++) {
+      this.aoeTilePool[i].visible = false;
+    }
+    if ((actionMode === 'grenade' || actionMode === 'flare') && hoveredTile) {
+      const isFlare = actionMode === 'flare';
+      const rad = isFlare ? FLARE_SPEC.lightRadius : GRENADE_SPEC.radius;
+      const mat = isFlare ? this.aoeMats.flare : this.aoeMats.grenade;
+      const rCeil = Math.ceil(rad);
+      let used = 0;
+      for (let y = hoveredTile.y - rCeil; y <= hoveredTile.y + rCeil; y++) {
+        for (let x = hoveredTile.x - rCeil; x <= hoveredTile.x + rCeil; x++) {
+          if (used >= this.aoeTilePool.length) break;
+          if (x < 0 || y < 0 || x >= MAP_SIZE || y >= MAP_SIZE) continue;
+          if (!isFlare && !grid[y][x].explored) continue;
+          if (Math.hypot(x - hoveredTile.x, y - hoveredTile.y) <= rad) {
+            const p = this.aoeTilePool[used++];
+            p.material = mat;
+            p.position.set(x, 0.028, y);
+            p.visible = true;
+          }
+        }
+      }
+    }
+
+    // Update pre-allocated 3D Aim / Grenade / Flare Arc Line in-place (0 allocations!)
+    if (sel && hoveredTile && actionMode !== 'move') {
+      const posAttr = this.aimLine.geometry.attributes.position;
+      if (actionMode === 'grenade' || actionMode === 'flare') {
+        const maxR = actionMode === 'flare' ? FLARE_SPEC.maxRange : GRENADE_SPEC.maxRange;
+        const dist = Math.hypot(hoveredTile.x - sel.x, hoveredTile.y - sel.y);
+        this.aimLineMat.color.setHex(dist <= maxR ? (actionMode === 'flare' ? 0xff7b54 : 0xffa940) : 0xff4d4f);
+        for (let i = 0; i <= 16; i++) {
+          const t = i / 16;
+          posAttr.setXYZ(
+            i,
+            sel.x + (hoveredTile.x - sel.x) * t,
+            0.7 + Math.sin(t * Math.PI) * 2.2 * (1 - t * 0.2),
+            sel.y + (hoveredTile.y - sel.y) * t
+          );
+        }
+        this.aimLine.geometry.setDrawRange(0, 17);
+      } else {
+        this.aimLineMat.color.setHex(hitPreview?.blocked ? 0xff4d4f : 0xffe042);
+        posAttr.setXYZ(0, sel.x, 0.72, sel.y);
+        posAttr.setXYZ(1, hoveredTile.x, 0.55, hoveredTile.y);
+        this.aimLine.geometry.setDrawRange(0, 2);
+      }
+      posAttr.needsUpdate = true;
+      this.aimLine.visible = true;
+    } else {
+      this.aimLine.visible = false;
+    }
+
+    // 5. Render Active 3D Projectiles using pre-allocated slot pool (0 allocations!)
+    for (const slot of this.projSlots) {
+      slot.mesh.visible = false;
+      slot.trail.visible = false;
+    }
+    this.fxLight.intensity = 0;
+
+    if (fxState?.projectiles?.length) {
+      const count = Math.min(fxState.projectiles.length, this.projSlots.length);
+      for (let i = 0; i < count; i++) {
+        const p = fxState.projectiles[i];
+        const slot = this.projSlots[i];
+        const x1 = p.from.x;
+        const z1 = p.from.y;
+        const x2 = p.to.x;
+        const z2 = p.to.y;
+
+        if (p.type === 'grenade' || p.type === 'flare') {
+          const gx = x1 + (x2 - x1) * p.progress;
+          const gz = z1 + (z2 - z1) * p.progress;
+          const gy = 0.7 + Math.sin(p.progress * Math.PI) * 2.4;
+          slot.mesh.geometry = this.fxGeos.grenade;
+          slot.mesh.material = p.type === 'flare' ? this.fxMats.flare : this.fxMats.grenade;
+          slot.mesh.scale.setScalar(1);
+          slot.mesh.position.set(gx, gy, gz);
+          slot.mesh.rotation.set(p.progress * 10, p.progress * 8, 0);
+          slot.mesh.visible = true;
+          if (p.type === 'flare') {
+            this.fxLight.color.setHex(0xff595e);
+            this.fxLight.intensity = 6.5;
+            this.fxLight.position.set(gx, gy + 0.2, gz);
+          }
+        } else if (p.type === 'laser') {
+          const start = new THREE.Vector3(x1, 0.74, z1);
+          const end = new THREE.Vector3(x2, 0.62, z2);
+          const dir = new THREE.Vector3().subVectors(end, start);
+          const len = Math.max(0.05, dir.length());
+          slot.mesh.geometry = this.fxGeos.laser;
+          slot.mesh.material = this.fxMats.laser;
+          slot.mesh.scale.set(1, len, 1);
+          slot.mesh.position.copy(start).addScaledVector(dir, 0.5);
+          slot.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+          slot.mesh.visible = true;
+
+          this.fxLight.color.setHex(0xff3b30);
+          this.fxLight.intensity = 6.0;
+          this.fxLight.position.set((x1 + x2) / 2, 1.3, (z1 + z2) / 2);
+        } else {
+          const hx = x1 + (x2 - x1) * p.progress;
+          const hz = z1 + (z2 - z1) * p.progress;
+          const hy = 0.72 + (0.6 - 0.72) * p.progress;
+          const colHex = p.type === 'plasma' ? 0x39ff14 : p.type === 'heavy' ? 0xff922b : 0xffe066;
+
+          slot.mesh.geometry = p.type === 'plasma' ? this.fxGeos.plasma : this.fxGeos.bullet;
+          slot.mesh.material = p.type === 'plasma' ? this.fxMats.plasma : p.type === 'heavy' ? this.fxMats.heavy : this.fxMats.bullet;
+          slot.mesh.scale.setScalar(1);
+          slot.mesh.rotation.set(0, 0, 0);
+          slot.mesh.position.set(hx, hy, hz);
+          slot.mesh.visible = true;
+
+          const tailT = Math.max(0, p.progress - 0.26);
+          const tx = x1 + (x2 - x1) * tailT;
+          const tz = z1 + (z2 - z1) * tailT;
+          const tAttr = slot.trail.geometry.attributes.position;
+          tAttr.setXYZ(0, tx, hy, tz);
+          tAttr.setXYZ(1, hx, hy, hz);
+          tAttr.needsUpdate = true;
+          slot.trail.material = p.type === 'plasma' ? this.fxMats.trailPlasma : p.type === 'heavy' ? this.fxMats.trailHeavy : this.fxMats.trailBullet;
+          slot.trail.visible = true;
+
+          this.fxLight.color.setHex(colHex);
+          this.fxLight.intensity = p.type === 'plasma' ? 6.5 : 4.5;
+          this.fxLight.position.set(hx, 1.2, hz);
+        }
+      }
+    }
+
+    if (fxState?.explosions?.length) {
+      for (const exp of fxState.explosions) {
+        const alpha = Math.max(0, 1 - exp.progress);
+        // Blinding dynamic 3D explosion flash light illuminating the entire diorama!
+        this.fxLight.color.setHex(exp.progress < 0.25 ? 0xfff3bf : 0xff7b1c);
+        this.fxLight.intensity = 28 * alpha;
+        this.fxLight.position.set(exp.x, 2.0, exp.y);
+      }
+    }
+
+    // Render WebGL 3D Scene!
+    this.renderer.render(this.scene, this.camera);
+
+    // 6. Crisp 2D Projected Tactical HUD Overlay (HP/TU bars, Hit %, TU Cost, Combat Popups)
+    if (overlayCtx) {
+      overlayCtx.clearRect(0, 0, width, height);
+
+      // Unit overhead micro-bars
+      for (const u of units) {
+        if (!u.alive) continue;
+        const gx = animPos && animPos.id === u.id ? animPos.gx : u.x;
+        const gy = animPos && animPos.id === u.id ? animPos.gy : u.y;
+        if (u.team === 'alien' && !grid[Math.round(gy)]?.[Math.round(gx)]?.visible) continue;
+
+        const pt = this.projectToScreen(gx, 1.38, gy, width, height);
+        if (!pt.visible) continue;
+        const barW = 28;
+        const bx = Math.round(pt.x - barW / 2);
+        const by = Math.round(pt.y);
+
+        if (u.team === 'xcom') {
+          overlayCtx.fillStyle = 'rgba(4, 7, 12, 0.86)';
+          overlayCtx.fillRect(bx - 1, by - 1, barW + 2, 7);
+          overlayCtx.fillStyle = '#ff4d4f';
+          overlayCtx.fillRect(bx, by, Math.round(barW * Math.max(0, u.hp / u.maxHp)), 2);
+          overlayCtx.fillStyle = '#52e052';
+          overlayCtx.fillRect(bx, by + 3, Math.round(barW * Math.max(0, u.tu / u.maxTu)), 2);
+        } else {
+          overlayCtx.fillStyle = 'rgba(4, 7, 12, 0.88)';
+          overlayCtx.fillRect(bx - 1, by - 1, barW + 2, 5);
+          overlayCtx.fillStyle = u.isLeader ? '#ff922b' : '#ff3b30';
+          overlayCtx.fillRect(bx, by, Math.round(barW * Math.max(0, u.hp / u.maxHp)), 3);
+        }
+      }
+
+      // Path final TU cost badge
+      if (actionMode === 'move' && previewPath?.path?.length && sel) {
+        const last = previewPath.path[previewPath.path.length - 1];
+        const pt = this.projectToScreen(last.x, 0.45, last.y, width, height);
+        if (pt.visible) {
+          const rem = sel.tu - last.cumTu;
+          const col = rem < 0 ? '#ff4d4f' : rem < reservedTu ? '#ffa940' : '#4ef068';
+          overlayCtx.font = 'bold 11px monospace';
+          overlayCtx.textAlign = 'center';
+          overlayCtx.fillStyle = 'rgba(5, 8, 14, 0.88)';
+          overlayCtx.fillRect(pt.x - 24, pt.y - 18, 48, 16);
+          overlayCtx.strokeStyle = col;
+          overlayCtx.lineWidth = 1;
+          overlayCtx.strokeRect(pt.x - 24, pt.y - 18, 48, 16);
+          overlayCtx.fillStyle = col;
+          overlayCtx.fillText(`${last.cumTu} TU`, pt.x, pt.y - 6);
+        }
+      }
+
+      // Aim / Grenade / Medikit reticle badge
+      if (sel && hoveredTile && actionMode !== 'move') {
+        const pt = this.projectToScreen(hoveredTile.x, 1.05, hoveredTile.y, width, height);
+        if (pt.visible) {
+          let label = '';
+          let col = '#ffe042';
+          if (actionMode === 'grenade') {
+            const dist = Math.hypot(hoveredTile.x - sel.x, hoveredTile.y - sel.y);
+            const ok = dist <= GRENADE_SPEC.maxRange;
+            label = ok ? 'GRANADA 25TU' : 'FORA ALCANCE';
+            col = ok ? '#ffa940' : '#ff4d4f';
+          } else if (actionMode === 'flare') {
+            const dist = Math.hypot(hoveredTile.x - sel.x, hoveredTile.y - sel.y);
+            const ok = dist <= FLARE_SPEC.maxRange;
+            label = ok ? 'FLARE 15TU' : 'FORA ALCANCE';
+            col = ok ? '#ff7b54' : '#ff4d4f';
+          } else if (actionMode === 'medikit') {
+            const ok = Math.hypot(hoveredTile.x - sel.x, hoveredTile.y - sel.y) <= 1.5;
+            label = ok ? 'CURAR +28HP' : 'APROXIME-SE';
+            col = ok ? '#69db7c' : '#ff4d4f';
+          } else if (hitPreview) {
+            label = hitPreview.blocked
+              ? 'BLOQUEADO'
+              : `${hitPreview.chance}%${hitPreview.cover > 0 ? ` (COB -${hitPreview.cover}%)` : ''}`;
+            col = hitPreview.blocked ? '#ff4d4f' : '#ffe042';
+          }
+          if (label) {
+            overlayCtx.font = 'bold 12px monospace';
+            overlayCtx.textAlign = 'center';
+            const w = Math.max(82, label.length * 7.5 + 14);
+            overlayCtx.fillStyle = 'rgba(5, 8, 14, 0.92)';
+            overlayCtx.fillRect(pt.x - w / 2, pt.y - 24, w, 20);
+            overlayCtx.strokeStyle = col;
+            overlayCtx.lineWidth = 1.2;
+            overlayCtx.strokeRect(pt.x - w / 2, pt.y - 24, w, 20);
+            overlayCtx.fillStyle = col;
+            overlayCtx.fillText(label, pt.x, pt.y - 10);
+          }
+        }
+      }
+
+      // Floating combat popups (-34, MISS, REACTION FIRE!, etc.)
+      if (fxState?.popups?.length) {
+        for (const pop of fxState.popups) {
+          const pt = this.projectToScreen(pop.x, 1.5 + pop.progress * 0.9, pop.y, width, height);
+          if (!pt.visible) continue;
+          const alpha = Math.max(0, 1 - Math.max(0, pop.progress - 0.55) / 0.45);
+          overlayCtx.save();
+          overlayCtx.globalAlpha = alpha;
+          overlayCtx.font = 'bold 13px monospace';
+          overlayCtx.textAlign = 'center';
+          overlayCtx.fillStyle = '#000';
+          overlayCtx.fillText(pop.text, pt.x + 1, pt.y + 1);
+          overlayCtx.fillStyle = pop.color || '#fff';
+          overlayCtx.fillText(pop.text, pt.x, pt.y);
+          overlayCtx.restore();
+        }
+      }
+    }
+  }
+
+  dispose() {
+    this.vfx?.dispose();
+    this.pathDotGeo?.dispose();
+    Object.values(this.pathDotMats || {}).forEach((m) => m.dispose());
+    this.aoeTileGeo?.dispose();
+    Object.values(this.aoeMats || {}).forEach((m) => m.dispose());
+    this.aimLine?.geometry?.dispose();
+    this.aimLineMat?.dispose();
+    Object.values(this.fxGeos || {}).forEach((g) => g.dispose());
+    Object.values(this.fxMats || {}).forEach((m) => m.dispose());
+    this.projSlots?.forEach((s) => s.trail.geometry.dispose());
+    this.renderer.dispose();
+  }
+}

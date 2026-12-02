@@ -1,0 +1,952 @@
+/* UFO: SECTOR 94 — Authentic 1994 X-COM VGA Tactical Interface */
+
+.ufo-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  background: #070a10;
+  color: #dce6f2;
+  font-family: 'Consolas', 'Courier New', monospace;
+  overflow: hidden;
+  user-select: none;
+}
+
+/* TOP BAR */
+.ufo-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 14px;
+  background: linear-gradient(180deg, #25303d 0%, #171f29 100%);
+  border-bottom: 2px solid #485b70;
+  box-shadow: inset 0 1px 0 #5b728c;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.ufo-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ufo-badge {
+  background: #132c22;
+  color: #5cff9d;
+  border: 1px solid #2fa366;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 0.8px;
+}
+
+.ufo-brand h1 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: 1.5px;
+  color: #f4d35e;
+  text-shadow: 0 1px 0 #000;
+}
+
+.ufo-loc {
+  font-size: 11px;
+  color: #8fa6bf;
+  letter-spacing: 0.5px;
+}
+
+.ufo-top-stats {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stat-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #0c1219;
+  border: 1px solid #394a5c;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+.stat-chip .lbl {
+  color: #7d92a8;
+  font-size: 10px;
+}
+
+.stat-chip .val {
+  font-weight: bold;
+}
+
+.val.amber { color: #ffd43b; }
+.val.green { color: #69db7c; }
+.val.red { color: #ff595e; }
+
+.spotted-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: #2b1014;
+  border: 1px solid #c92a2a;
+  padding: 2px 6px;
+}
+
+.spotted-lbl {
+  font-size: 10px;
+  color: #ff8787;
+  font-weight: bold;
+}
+
+.spotted-btn {
+  background: #c92a2a;
+  color: #fff;
+  border: 1px solid #ff8787;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: bold;
+  padding: 1px 5px;
+  cursor: pointer;
+}
+
+.spotted-btn:hover {
+  background: #e03131;
+}
+
+.ufo-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mini-btn {
+  background: #1f2a36;
+  color: #cfe0f5;
+  border: 1px solid #4c627a;
+  padding: 4px 8px;
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.mini-btn:hover {
+  background: #2d3d4f;
+  color: #fff;
+}
+
+.mini-btn.switch-btn {
+  border-color: #4c8bf5;
+  color: #8cc4ff;
+}
+
+.mini-btn.active-chip {
+  background: #143025;
+  border-color: #5cff9d;
+  color: #5cff9d;
+}
+
+.mini-btn.hd2d-chip {
+  background: linear-gradient(180deg, #2b214d 0%, #191433 100%);
+  border-color: #a78bfa;
+  color: #e9d8fd;
+  box-shadow: 0 0 10px rgba(167, 139, 250, 0.35);
+}
+
+/* CANVAS VIEWPORT */
+.ufo-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: #070a10;
+}
+
+.ufo-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  image-rendering: pixelated;
+}
+
+.ufo-webgl-canvas {
+  image-rendering: auto;
+}
+
+.ufo-overlay-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* Signature HD-2D / Octopath / Lemomo Tilt-Shift Miniature Diorama Blur */
+.hd2d-tilt-shift-top,
+.hd2d-tilt-shift-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.hd2d-tilt-shift-top {
+  top: 0;
+  height: 15%;
+  backdrop-filter: blur(2.4px) saturate(1.12);
+  -webkit-backdrop-filter: blur(2.4px) saturate(1.12);
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0) 100%);
+  background: linear-gradient(180deg, rgba(6, 10, 22, 0.42) 0%, rgba(6, 10, 22, 0) 100%);
+}
+
+.hd2d-tilt-shift-bottom {
+  bottom: 0;
+  height: 13%;
+  backdrop-filter: blur(2.2px) saturate(1.1);
+  -webkit-backdrop-filter: blur(2.2px) saturate(1.1);
+  mask-image: linear-gradient(0deg, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-image: linear-gradient(0deg, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0) 100%);
+  background: linear-gradient(0deg, rgba(6, 10, 22, 0.35) 0%, rgba(6, 10, 22, 0) 100%);
+}
+
+.ufo-webgl-canvas {
+  image-rendering: auto;
+}
+
+.ufo-overlay-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* Signature HD-2D Tilt-Shift Diorama Depth-of-Field Blur */
+.hd2d-tilt-shift-top,
+.hd2d-tilt-shift-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.hd2d-tilt-shift-top {
+  top: 0;
+  height: 14%;
+  backdrop-filter: blur(2.4px);
+  -webkit-backdrop-filter: blur(2.4px);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0) 100%);
+  background: linear-gradient(to bottom, rgba(5, 8, 16, 0.36) 0%, rgba(5, 8, 16, 0) 100%);
+}
+
+.hd2d-tilt-shift-bottom {
+  bottom: 0;
+  height: 12%;
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0) 100%);
+  background: linear-gradient(to top, rgba(5, 8, 16, 0.32) 0%, rgba(5, 8, 16, 0) 100%);
+}
+
+.crt-scanlines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(0, 0, 0, 0.2) 0px,
+      rgba(0, 0, 0, 0.2) 1px,
+      rgba(0, 0, 0, 0) 1px,
+      rgba(0, 0, 0, 0) 3px
+    );
+  box-shadow: inset 0 0 65px rgba(0, 0, 0, 0.45);
+}
+
+/* Iconic 1994 HIDDEN MOVEMENT Illustrated Card */
+.hidden-movement-card {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 12;
+  pointer-events: none;
+}
+
+.hm-art-frame {
+  width: 390px;
+  max-width: 82vw;
+  background: #080d14;
+  border: 3px solid #d9822b;
+  box-shadow: 0 0 36px rgba(0, 0, 0, 0.9), 0 0 18px rgba(72, 255, 140, 0.22);
+  overflow: hidden;
+}
+
+.hm-art-frame img {
+  display: block;
+  width: 100%;
+  height: 185px;
+  object-fit: cover;
+  image-rendering: pixelated;
+  filter: contrast(1.08);
+}
+
+.hm-art-caption {
+  padding: 8px 14px;
+  text-align: center;
+  background: linear-gradient(180deg, #161f2b 0%, #0b1118 100%);
+  border-top: 2px solid #d9822b;
+}
+
+/* Briefing Hero Banner */
+.briefing-hero {
+  position: relative;
+  margin: -6px -6px 14px -6px;
+  border: 2px solid #485e75;
+  overflow: hidden;
+  background: #05080d;
+}
+
+.briefing-hero img {
+  display: block;
+  width: 100%;
+  height: 195px;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+.briefing-hero-tag {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: linear-gradient(0deg, rgba(6, 10, 16, 0.92) 0%, rgba(6, 10, 16, 0) 100%);
+  padding: 14px 10px 6px 10px;
+  font-size: 11px;
+  font-weight: bold;
+  color: #5cff9d;
+  letter-spacing: 1.4px;
+}
+
+/* Soldier 1994 VGA Portraits */
+.sq-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sq-thumb {
+  width: 22px;
+  height: 22px;
+  object-fit: cover;
+  border: 1px solid #4c6278;
+  image-rendering: pixelated;
+}
+
+.squad-tab.dead .sq-thumb {
+  filter: grayscale(1) brightness(0.45);
+}
+
+.sol-portrait-frame {
+  width: 52px;
+  height: 52px;
+  border: 2px solid #7ce8ff;
+  background: #060a0f;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.8);
+}
+
+.sol-portrait-frame.wounded {
+  border-color: #ff4d4f !important;
+  box-shadow: 0 0 12px rgba(255, 77, 79, 0.55);
+}
+
+.sol-portrait-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+.ufo-canvas.mode-snap,
+.ufo-canvas.mode-aimed,
+.ufo-canvas.mode-auto,
+.ufo-canvas.mode-grenade {
+  cursor: crosshair;
+}
+
+.cam-controls {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 5;
+}
+
+.cam-controls button {
+  width: 28px;
+  height: 28px;
+  background: rgba(18, 25, 34, 0.88);
+  color: #dce6f2;
+  border: 1px solid #4d6278;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.cam-controls button:hover {
+  background: #2e4054;
+  color: #ffd43b;
+}
+
+.hidden-movement-banner {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  pointer-events: none;
+}
+
+.hm-box {
+  background: rgba(10, 16, 22, 0.92);
+  border: 2px solid #f59f00;
+  box-shadow: 0 0 24px rgba(245, 159, 0, 0.35);
+  padding: 10px 28px;
+  text-align: center;
+}
+
+.hm-title {
+  color: #ffd43b;
+  font-size: 13px;
+  font-weight: bold;
+  letter-spacing: 2px;
+}
+
+.hm-sub {
+  color: #5cff9d;
+  font-size: 16px;
+  font-weight: bold;
+  margin-top: 3px;
+  letter-spacing: 1.5px;
+}
+
+.aim-banner {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(35, 12, 12, 0.9);
+  border: 1px solid #ff595e;
+  color: #ffd8d8;
+  padding: 5px 14px;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.help-popover {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  width: 390px;
+  max-width: calc(100% - 24px);
+  background: rgba(13, 19, 28, 0.96);
+  border: 2px solid #58728c;
+  padding: 12px;
+  z-index: 15;
+  font-size: 12px;
+  line-height: 1.5;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.7);
+}
+
+.help-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #ffd43b;
+  font-weight: bold;
+  border-bottom: 1px solid #354759;
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+}
+
+.help-head button {
+  background: none;
+  border: none;
+  color: #ff8787;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.help-popover ul {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.help-popover li {
+  margin-bottom: 5px;
+}
+
+/* CLASSIC 1994 BOTTOM HUD */
+.ufo-hud {
+  display: grid;
+  grid-template-columns: 310px 1fr 330px;
+  gap: 8px;
+  padding: 8px 10px;
+  background: linear-gradient(180deg, #27323f 0%, #182029 100%);
+  border-top: 3px solid #576d85;
+  flex-shrink: 0;
+}
+
+.hud-panel {
+  background: #101720;
+  border: 2px inset #384a5c;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+/* SQUAD PANEL */
+.squad-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.squad-tab {
+  background: #1a2430;
+  border: 1px solid #3a4c5e;
+  color: #b7c8db;
+  padding: 4px 3px;
+  font-family: inherit;
+  font-size: 10px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.squad-tab.active {
+  background: #273b4f;
+  border-color: #ffd43b;
+  color: #fff;
+}
+
+.squad-tab.dead {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background: #241315;
+}
+
+.sq-num {
+  font-size: 9px;
+  color: #7d92a8;
+}
+
+.sq-name {
+  font-weight: bold;
+}
+
+.sq-mini-bars {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.sq-mini-bars i {
+  display: block;
+  height: 2px;
+}
+
+.sq-kia {
+  color: #ff595e;
+  font-weight: bold;
+  font-size: 9px;
+}
+
+.soldier-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sol-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sol-avatar {
+  width: 34px;
+  height: 34px;
+  background: #090e14;
+  border: 2px solid #7ce8ff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.av-helm {
+  width: 22px;
+  height: 20px;
+  border-radius: 4px 4px 2px 2px;
+  position: relative;
+}
+
+.av-visor {
+  position: absolute;
+  top: 6px;
+  left: 3px;
+  right: 3px;
+  height: 5px;
+}
+
+.sol-name {
+  font-size: 13px;
+  font-weight: bold;
+  color: #fff;
+}
+
+.sol-stance {
+  font-size: 10px;
+  color: #7ce8ff;
+}
+
+.sol-role {
+  font-size: 10px;
+  color: #8ea5bd;
+}
+
+.bars-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: 24px 1fr 44px;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.bar-lbl {
+  color: #93a9c0;
+  font-weight: bold;
+}
+
+.bar-track {
+  position: relative;
+  height: 11px;
+  background: #080c12;
+  border: 1px solid #354657;
+}
+
+.bar-fill {
+  height: 100%;
+  transition: width 0.15s ease;
+}
+
+.bar-fill.hp {
+  background: linear-gradient(90deg, #c92a2a, #ff595e);
+}
+
+.bar-fill.tu {
+  background: linear-gradient(90deg, #2b8a3e, #52e052);
+}
+
+.bar-reserve-marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  background: rgba(255, 169, 64, 0.45);
+  border-right: 2px solid #ffa940;
+  pointer-events: none;
+}
+
+.bar-val {
+  text-align: right;
+  font-weight: bold;
+  color: #dce6f2;
+}
+
+/* ACTION PANEL */
+.weapon-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #16202b;
+  border: 1px solid #36475a;
+  padding: 5px 8px;
+}
+
+.wpn-name {
+  color: #ffd43b;
+  font-weight: bold;
+  font-size: 12px;
+  margin-right: 12px;
+}
+
+.wpn-ammo {
+  font-size: 11px;
+  color: #9bb3cc;
+}
+
+.action-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.extra-reserve-row {
+  display: flex;
+}
+
+.retro-btn {
+  background: linear-gradient(180deg, #2c3b4c 0%, #1d2834 100%);
+  color: #e4eef7;
+  border: 2px outset #556c85;
+  padding: 6px 8px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: bold;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  letter-spacing: 0.4px;
+}
+
+.retro-btn small {
+  font-size: 10px;
+  font-weight: normal;
+  color: #93acc4;
+}
+
+.retro-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #374a5e 0%, #243242 100%);
+  color: #fff;
+}
+
+.retro-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.retro-btn.sm {
+  padding: 3px 8px;
+  font-size: 10px;
+  flex-direction: row;
+  width: 100%;
+}
+
+.retro-btn.fire.selected,
+.retro-btn.explosive.selected,
+.retro-btn.heal.selected {
+  background: linear-gradient(180deg, #9c2222 0%, #661313 100%);
+  border-color: #ff8787;
+  color: #fff;
+  box-shadow: 0 0 10px rgba(255, 89, 94, 0.45);
+}
+
+.retro-btn.heal.selected {
+  background: linear-gradient(180deg, #217a3c 0%, #134d24 100%);
+  border-color: #69db7c;
+}
+
+.retro-btn.toggled {
+  background: linear-gradient(180deg, #3b4f2b 0%, #25331a 100%);
+  border-color: #94d82d;
+  color: #d8f5a2;
+}
+
+.retro-btn.reserve.toggled {
+  background: linear-gradient(180deg, #6e4a12 0%, #472e08 100%);
+  border-color: #ffa940;
+  color: #ffe066;
+}
+
+/* RIGHT PANEL */
+.turn-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 6px;
+}
+
+.retro-btn.end-turn {
+  background: linear-gradient(180deg, #b85d19 0%, #7d3c0c 100%);
+  border-color: #ffa940;
+  color: #fff8e6;
+}
+
+.retro-btn.end-turn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #d96f1e 0%, #994a0e 100%);
+}
+
+.combat-log {
+  background: #060a0e;
+  border: 1px solid #2b3a4a;
+  padding: 5px 7px;
+  height: 78px;
+  overflow-y: auto;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.log-line {
+  color: #8eb39e;
+  margin-bottom: 2px;
+}
+
+.log-line.system { color: #ffd43b; font-weight: bold; }
+.log-line.hit { color: #69db7c; }
+.log-line.danger { color: #ff6b6b; font-weight: bold; }
+.log-line.reaction { color: #ffa940; font-weight: bold; }
+.log-line.miss { color: #748494; }
+.log-line.victory { color: #5cff9d; font-weight: bold; }
+
+/* BRIEFING & DEBRIEF MODALS */
+.ufo-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 7, 12, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 40;
+  padding: 16px;
+}
+
+.ufo-modal {
+  width: 580px;
+  max-width: 100%;
+  background: linear-gradient(180deg, #1b2530 0%, #101720 100%);
+  border: 3px solid #59728c;
+  box-shadow: 0 12px 44px rgba(0, 0, 0, 0.85);
+  padding: 22px 24px;
+  text-align: left;
+}
+
+.ufo-modal.victory {
+  border-color: #5cff9d;
+}
+
+.ufo-modal.defeat {
+  border-color: #ff595e;
+}
+
+.modal-tag {
+  font-size: 11px;
+  color: #5cff9d;
+  letter-spacing: 1.5px;
+  margin-bottom: 6px;
+}
+
+.ufo-modal h2 {
+  margin: 0 0 10px 0;
+  color: #ffd43b;
+  font-size: 22px;
+  letter-spacing: 1px;
+}
+
+.ufo-modal p {
+  margin: 0 0 14px 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #cbd9e8;
+}
+
+.briefing-grid {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.briefing-grid > div {
+  background: #0b1118;
+  border: 1px solid #314354;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+}
+
+.briefing-grid strong {
+  color: #ffd43b;
+}
+
+.briefing-grid span {
+  color: #b7c8da;
+  line-height: 1.45;
+}
+
+.debrief-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.debrief-stats > div {
+  background: #0b1118;
+  border: 1px solid #324457;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.debrief-stats span {
+  font-size: 10px;
+  color: #8ca3ba;
+}
+
+.debrief-stats strong {
+  font-size: 17px;
+  color: #ffd43b;
+}
+
+.launch-btn {
+  width: 100%;
+  padding: 11px;
+  font-size: 14px;
+  background: linear-gradient(180deg, #277a48 0%, #18522f 100%);
+  border-color: #69db7c;
+  color: #ffffff;
+}
+
+.launch-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #31995b 0%, #1f693c 100%);
+}
+
+@media (max-width: 1020px) {
+  .ufo-hud {
+    grid-template-columns: 1fr;
+    max-height: 44vh;
+    overflow-y: auto;
+  }
+}

@@ -1,0 +1,149 @@
+import { OBJECT_PROPS, WEAPONS, getShotTuCost } from './constants.js';
+import { canUnitSeeUnit, computeHitChance, inBounds } from './visibility.js';
+import { findPath, isTileWalkable } from './pathfinding.js';
+
+// Score a tile for tactical cover against a threat position
+function scoreCoverTile(grid, x, y, threatX, threatY) {
+  let score = 0;
+  const dirs = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+  for (const [dx, dy] of dirs) {
+    const nx = x + dx;
+    const ny = y + dy;
+    if (!inBounds(nx, ny)) continue;
+    const props = OBJECT_PROPS[grid[ny][nx].object];
+    if (props && props.cover >= 20) {
+      // Bonus if cover is between this tile and the threat
+      const tileDist = Math.hypot(threatX - x, threatY - y);
+      const coverDist = Math.hypot(threatX - nx, threatY - ny);
+      if (coverDist < tileDist) score += props.cover >= 100 ? 18 : 25;
+      else score += 6;
+    }
+  }
+  return score;
+}
+
+// Compute a list of atomic actions for a single Sectoid's turn:
+// Each action: { type: 'move', path: [...] } | { type: 'shoot', targetX, targetY, modeKey }
+export function planAlienAction(grid, units, alien) {
+  if (!alien.alive || alien.tu < 4) return null;
+
+  const weapon = WEAPONS[alien.weaponId];
+  const snapTu = getShotTuCost(alien, 'snap');
+  const aimedTu = getShotTuCost(alien, 'aimed');
+
+  // 1. Find all visible alive X-COM targets
+  const xcomUnits = units.filter((u) => u.team === 'xcom' && u.alive);
+  const visibleTargets = xcomUnits.filter((s) => canUnitSeeUnit(grid, alien, s));
+
+  if (visibleTargets.length > 0) {
+    // Pick best target (highest hit chance / closest)
+    let bestTarget = null;
+    let bestChance = -1;
+    for (const t of visibleTargets) {
+      const info = computeHitChance(grid, alien, t.x, t.y, 'snap', t);
+      if (!info.blocked && info.chance > bestChance) {
+        bestChance = info.chance;
+        bestTarget = t;
+      }
+    }
+
+    if (bestTarget) {
+      alien.lastKnownTarget = { x: bestTarget.x, y: bestTarget.y };
+
+      // Decide whether to shoot if we have ammo & TU
+      if (alien.ammo > 0) {
+        if (alien.tu >= aimedTu && bestChance < 55 && Math.random() < 0.6) {
+          return { type: 'shoot', targetX: bestTarget.x, targetY: bestTarget.y, modeKey: 'aimed' };
+        }
+        if (alien.tu >= snapTu) {
+          // Sometimes take an auto burst if Sectoid Leader is close
+          const dist = Math.hypot(bestTarget.x - alien.x, bestTarget.y - alien.y);
+          if (weapon.modes.auto && dist <= 5.5 && alien.tu >= getShotTuCost(alien, 'auto') && alien.ammo >= 3) {
+            return { type: 'shoot', targetX: bestTarget.x, targetY: bestTarget.y, modeKey: 'auto' };
+          }
+          return { type: 'shoot', targetX: bestTarget.x, targetY: bestTarget.y, modeKey: 'snap' };
+        }
+      }
+
+      // If we can't shoot (or already shot and have spare TU), step into nearby cover
+      const maxMoveTu = Math.max(0, alien.tu - snapTu); // Keep reaction TU if possible
+      if (maxMoveTu >= 8) {
+        let bestTile = null;
+        let bestScore = scoreCoverTile(grid, alien.x, alien.y, bestTarget.x, bestTarget.y) + 4;
+        for (let dy = -3; dy <= 3; dy++) {
+          for (let dx = -3; dx <= 3; dx++) {
+            const nx = alien.x + dx;
+            const ny = alien.y + dy;
+            if (!isTileWalkable(grid, units, nx, ny, alien.id)) continue;
+            const res = findPath(grid, units, alien.x, alien.y, nx, ny, alien.id, 6);
+            if (!res || res.totalTu > maxMoveTu || res.path.length === 0) continue;
+            const sc = scoreCoverTile(grid, nx, ny, bestTarget.x, bestTarget.y);
+            if (sc > bestScore) {
+              bestScore = sc;
+              bestTile = res;
+            }
+          }
+        }
+        if (bestTile) {
+          return { type: 'move', path: bestTile.path };
+        }
+      }
+      return null;
+    }
+  }
+
+  // 2. No visible targets -> Patrol cautiously or advance toward last known / nearest soldier
+  // Reserve enough TU for a Reaction Fire ambush!
+  const spendBudget = Math.min(22, Math.max(0, alien.tu - snapTu - 2));
+  if (spendBudget < 6) return null;
+
+  // Leaders guard the UFO interior unless provoked
+  let goal = alien.lastKnownTarget;
+  if (!goal && !alien.isLeader) {
+    // 55% patrol near anchor, 45% creep cautiously toward nearest soldier
+    if (Math.random() < 0.45 && xcomUnits.length > 0) {
+      const nearest = xcomUnits.reduce((best, s) => {
+        const d = Math.hypot(s.x - alien.x, s.y - alien.y);
+        return !best || d < best.d ? { s, d } : best;
+      }, null);
+      if (nearest && nearest.d < 15) {
+        goal = { x: nearest.s.x, y: nearest.s.y };
+      }
+    }
+  }
+
+  if (goal) {
+    // Pick a walkable tile partway toward goal
+    const dx = Math.sign(goal.x - alien.x);
+    const dy = Math.sign(goal.y - alien.y);
+    for (let stepDist = 4; stepDist >= 1; stepDist--) {
+      const tx = Math.max(0, Math.min(grid[0].length - 1, alien.x + dx * stepDist));
+      const ty = Math.max(0, Math.min(grid.length - 1, alien.y + dy * stepDist));
+      if (!isTileWalkable(grid, units, tx, ty, alien.id)) continue;
+      const res = findPath(grid, units, alien.x, alien.y, tx, ty, alien.id, 6);
+      if (res && res.path.length > 0 && res.totalTu <= spendBudget) {
+        return { type: 'move', path: res.path };
+      }
+    }
+  }
+
+  // Random short patrol near patrolAnchor
+  const anchor = alien.patrolAnchor || { x: alien.x, y: alien.y };
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const tx = anchor.x + Math.floor(Math.random() * 5) - 2;
+    const ty = anchor.y + Math.floor(Math.random() * 5) - 2;
+    if (tx === alien.x && ty === alien.y) continue;
+    if (!isTileWalkable(grid, units, tx, ty, alien.id)) continue;
+    const res = findPath(grid, units, alien.x, alien.y, tx, ty, alien.id, 5);
+    if (res && res.path.length > 0 && res.totalTu <= spendBudget) {
+      return { type: 'move', path: res.path };
+    }
+  }
+
+  return null;
+}

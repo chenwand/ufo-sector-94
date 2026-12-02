@@ -1,0 +1,68 @@
+#root {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  text-align: left;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background-color: #070a10;
+  color: white;
+  font-family: 'Inter', system-ui, Avenir, Helvetica, Arial, sans-serif;
+}
+
+.App {
+  width: 100vw;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.game-header h1 {
+  font-size: 3rem;
+  margin-bottom: 0.5rem;
+  background: linear-gradient(45deg, #00e5ff, #4a148c);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 10px rgba(0, 229, 255, 0.5));
+  letter-spacing: 4px;
+}
+
+.hud-simple {
+    font-weight: bold;
+    color: #ffab00;
+    margin-bottom: 20px;
+}
+
+.game-wrapper {
+  padding: 20px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 12px;
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.game-controls {
+  margin-top: 20px;
+}
+
+.controls-card {
+    padding: 15px 30px;
+    background: rgba(74, 20, 140, 0.2);
+    border-radius: 8px;
+    border: 1px solid #4a148c;
+}
+
+.controls-card p {
+    margin: 5px 0;
+    font-size: 0.9rem;
+    color: #b39ddb;
+}
