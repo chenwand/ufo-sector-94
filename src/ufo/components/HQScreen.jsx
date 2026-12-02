@@ -10,8 +10,54 @@ import {
 } from '../campaign/campaignData';
 import { WEAPONS } from '../engine/constants';
 import InterceptionModal from './InterceptionModal';
+import Icon from './Icon';
 import { sfx } from '../audio/sfx';
 import './HQScreen.css';
+import './UiKit.css';
+
+const CONTACT_ICON = {
+  aerial_ufo: 'ufo',
+  crash_site: 'fire',
+  landed_ufo: 'landed',
+  final_bunker: 'monolith',
+};
+
+// Hand-drawn sector terrain: river, ridge hills, roads, forests & the Monolith valley
+function SectorTerrain() {
+  const trees = [
+    [12, 20], [16, 24], [9, 30], [20, 14], [30, 22], [34, 30], [58, 18], [64, 12], [70, 20],
+    [88, 40], [92, 48], [84, 54], [50, 82], [56, 88], [64, 84], [38, 76], [32, 90], [90, 86],
+  ];
+  return (
+    <svg className="sector-terrain" viewBox="0 0 100 100" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="riverG" x1="0" x2="1">
+          <stop offset="0" stopColor="#14425a" />
+          <stop offset="1" stopColor="#1d6a82" />
+        </linearGradient>
+      </defs>
+      <path d="M0 8 C 20 4, 30 12, 42 8 S 70 2, 100 10 L100 0 L0 0Z" fill="#0d1f1a" opacity="0.8" />
+      <path d="M52 100 C 54 82, 40 74, 48 58 S 66 42, 60 28 S 74 10, 72 0 L 76 0 C 78 12, 66 28, 70 42 S 56 62, 54 76 S 62 90, 58 100Z" fill="url(#riverG)" opacity="0.7" />
+      <path d="M0 44 C 18 38, 30 50, 46 44 S 80 40, 100 48" fill="none" stroke="#6b5a3a" strokeWidth="1" strokeDasharray="3 1.5" opacity="0.85" />
+      <path d="M16 82 C 28 70, 34 64, 46 60 S 70 66, 78 70" fill="none" stroke="#6b5a3a" strokeWidth="0.8" strokeDasharray="3 1.5" opacity="0.7" />
+      <path d="M46 44 L 46 42 C 50 34, 62 30, 74 26" fill="none" stroke="#6b5a3a" strokeWidth="0.7" strokeDasharray="2 1.5" opacity="0.7" />
+      {[[20, 56, 11], [66, 58, 14], [84, 22, 10]].map(([cx, cy, r], i) => (
+        <g key={i} fill="none" stroke="#2f5d46" strokeWidth="0.35" opacity="0.8">
+          <ellipse cx={cx} cy={cy} rx={r} ry={r * 0.6} />
+          <ellipse cx={cx} cy={cy} rx={r * 0.66} ry={r * 0.4} />
+          <ellipse cx={cx} cy={cy} rx={r * 0.3} ry={r * 0.18} />
+        </g>
+      ))}
+      {trees.map(([x, y], i) => (
+        <path key={i} d={`M${x} ${y - 2.2} l1.4 3.2 h-2.8z`} fill="#1f5a3a" opacity="0.9" />
+      ))}
+      <rect x="40" y="38" width="3" height="2" fill="#2d3b4a" />
+      <rect x="44" y="40" width="2.4" height="1.6" fill="#2d3b4a" />
+      <rect x="38.5" y="41" width="2" height="1.6" fill="#2d3b4a" />
+      <path d="M75 66 l3 -4 l3 4z" fill="#22303c" stroke="#5cff9d" strokeWidth="0.3" />
+    </svg>
+  );
+}
 
 const ACT_TITLES = {
   1: 'ATO I — A FARSA DA QUEDA',
@@ -91,11 +137,13 @@ export default function HQScreen({
         </div>
 
         <div className="hq-resources">
-          <div className="res-chip">
+          <div className="res-chip day">
+            <Icon name="cal" size={16} />
             <span className="lbl">DIA</span>
             <strong className="amber">{campaign.day}</strong>
           </div>
           <div className="res-chip signal-chip" title="Se o Medidor do Sinal chegar a 100%, a quarentena rompe!">
+            <Icon name="signal" size={16} />
             <span className="lbl">SINAL</span>
             <div className="signal-mini-bar">
               <div
@@ -107,16 +155,19 @@ export default function HQScreen({
               {campaign.signalMeter}%
             </strong>
           </div>
-          <div className="res-chip" title="Isótopo-115 (energia alienígena)">
-            <span className="lbl">⚡ ISO-115</span>
+          <div className="res-chip iso" title="Isótopo-115 (energia alienígena)">
+            <Icon name="isotope" size={16} />
+            <span className="lbl">ISO-115</span>
             <strong className="green">{campaign.resources.isotope}</strong>
           </div>
-          <div className="res-chip" title="Ligas Alienígenas">
-            <span className="lbl">🔩 LIGAS</span>
+          <div className="res-chip alloy" title="Ligas Alienígenas">
+            <Icon name="alloy" size={16} />
+            <span className="lbl">LIGAS</span>
             <strong className="cyan">{campaign.resources.alloys}</strong>
           </div>
-          <div className="res-chip" title="Verba de Operação">
-            <span className="lbl">💵 VERBA</span>
+          <div className="res-chip funds" title="Verba de Operação">
+            <Icon name="funds" size={16} />
+            <span className="lbl">VERBA</span>
             <strong className="amber">${campaign.resources.funds}</strong>
           </div>
         </div>
@@ -126,16 +177,16 @@ export default function HQScreen({
             className={`mini-btn ${musicEnabled ? 'active-chip' : ''}`}
             onClick={onToggleMusic}
           >
-            {musicEnabled ? '🎵 TRILHA' : '🔇 TRILHA'}
+            <Icon name="music" size={14} /> {musicEnabled ? 'TRILHA' : 'MUDO'}
           </button>
           <button className="mini-btn" onClick={onToggleMute}>
-            {muted ? '🔇 SFX' : '🔊 SFX'}
+            <Icon name={muted ? 'mute' : 'sound'} size={14} /> SFX
           </button>
           <button className="mini-btn" onClick={onQuickSkirmish} title="Pular para uma batalha avulsa rápida">
-            ⚔️ AVULSA
+            <Icon name="snap" size={14} /> AVULSA
           </button>
           <button className="mini-btn" onClick={onResetCampaign} title="Voltar ao menu / Nova Campanha">
-            📋 MENU
+            <Icon name="menu" size={14} /> MENU
           </button>
           {onSwitchGame && (
             <button className="mini-btn switch-btn" onClick={onSwitchGame}>
@@ -154,7 +205,7 @@ export default function HQScreen({
             setTab('radar');
           }}
         >
-          📡 RADAR DO SETOR 94 ({campaign.contacts.length})
+          <Icon name="radar" size={18} /> RADAR DO SETOR 94 ({campaign.contacts.length})
         </button>
         <button
           className={`hq-tab ${tab === 'research' ? 'active' : ''}`}
@@ -163,7 +214,7 @@ export default function HQScreen({
             setTab('research');
           }}
         >
-          🔬 LABORATÓRIO &amp; DOSSIÊS {unreadCount > 0 ? `(${unreadCount} NOVO!)` : ''}
+          <Icon name="lab" size={18} /> LABORATÓRIO &amp; DOSSIÊS {unreadCount > 0 ? `(${unreadCount} NOVO!)` : ''}
         </button>
         <button
           className={`hq-tab ${tab === 'hangar' ? 'active' : ''}`}
@@ -172,7 +223,7 @@ export default function HQScreen({
             setTab('hangar');
           }}
         >
-          🔧 OFICINA &amp; HANGAR ({campaign.interceptor.name})
+          <Icon name="wrench" size={18} /> OFICINA &amp; HANGAR ({campaign.interceptor.name})
         </button>
         <button
           className={`hq-tab ${tab === 'barracks' ? 'active' : ''}`}
@@ -181,7 +232,7 @@ export default function HQScreen({
             setTab('barracks');
           }}
         >
-          🪖 QUARTEL &amp; MEMORIAL ({readySquad.length}/4 PRONTOS)
+          <Icon name="helmet" size={18} /> QUARTEL &amp; MEMORIAL ({readySquad.length}/4 PRONTOS)
         </button>
       </nav>
 
@@ -199,9 +250,10 @@ export default function HQScreen({
               </div>
 
               <div className="sector-map">
+                <SectorTerrain />
                 <div className="sector-sweep" />
                 <div className="sector-base-pin" style={{ left: '16%', top: '82%' }}>
-                  <span>★ BASE S-94</span>
+                  <span><Icon name="star" size={14} /> BASE S-94</span>
                 </div>
 
                 {SECTOR_ZONES.map((z) => (
@@ -226,13 +278,7 @@ export default function HQScreen({
                     }}
                   >
                     <span className="blip-icon">
-                      {ct.kind === 'aerial_ufo'
-                        ? '🛸'
-                        : ct.kind === 'final_bunker'
-                        ? '☢️'
-                        : ct.kind === 'crash_site'
-                        ? '🔥'
-                        : '👽'}
+                      <Icon name={CONTACT_ICON[ct.kind] || 'alien'} size={20} />
                     </span>
                     <span className="blip-txt">{ct.label}</span>
                   </button>
@@ -269,7 +315,9 @@ export default function HQScreen({
                     return (
                       <div key={ct.id} className={`op-item ${ct.kind}`}>
                         <div className="op-top">
-                          <strong>{ct.label}</strong>
+                          <strong>
+                            <Icon name={CONTACT_ICON[ct.kind] || 'alien'} size={16} /> {ct.label}
+                          </strong>
                           <span className="op-badge">
                             {ct.kind === 'aerial_ufo'
                               ? 'NO AR'
@@ -300,7 +348,7 @@ export default function HQScreen({
                                   setInterceptContact(ct);
                                 }}
                               >
-                                ✈ DECOLAR INTERCEPTADOR ({campaign.interceptor.name})
+                                <Icon name="plane" size={16} /> DECOLAR INTERCEPTADOR ({campaign.interceptor.name})
                               </button>
                               <button
                                 className="retro-btn"
@@ -324,7 +372,7 @@ export default function HQScreen({
                                 onLaunchMission(ct);
                               }}
                             >
-                              🚁 LANÇAR FALCÃO-1 ({readySquad.length} AGENTES)
+                              <Icon name="dropship" size={16} /> LANÇAR FALCÃO-1 ({readySquad.length} AGENTES)
                             </button>
                           )}
                         </div>
@@ -477,7 +525,7 @@ export default function HQScreen({
               </div>
 
               <div className="hangar-jet-card">
-                <h3>✈ INTERCEPTADOR {campaign.interceptor.name.toUpperCase()}</h3>
+                <h3><Icon name="plane" size={18} /> INTERCEPTADOR {campaign.interceptor.name.toUpperCase()}</h3>
                 <div className="jet-stats">
                   <div>
                     <span>Casco</span>
@@ -529,12 +577,15 @@ export default function HQScreen({
                     <div key={item.id} className={`craft-item ${!resOk ? 'locked' : ''}`}>
                       <div className="craft-top">
                         <strong>{item.name}</strong>
-                        <span className="craft-cat">{item.category === 'interceptor' ? '✈ HANGAR' : '🪖 ESQUADRÃO'}</span>
+                        <span className="craft-cat">
+                          <Icon name={item.category === 'interceptor' ? 'plane' : 'helmet'} size={12} />{' '}
+                          {item.category === 'interceptor' ? 'HANGAR' : 'ESQUADRÃO'}
+                        </span>
                       </div>
                       <p>{item.desc}</p>
                       <div className="craft-foot">
                         <span className="craft-cost">
-                          ⚡{item.cost.isotope} • 🔩{item.cost.alloys} • 💵${item.cost.funds}
+                          <Icon name="isotope" size={12} /> {item.cost.isotope} • <Icon name="alloy" size={12} /> {item.cost.alloys} • <Icon name="funds" size={12} /> ${item.cost.funds}
                         </span>
                         {alreadyInstalled ? (
                           <span className="installed-tag">✔ INSTALADO</span>

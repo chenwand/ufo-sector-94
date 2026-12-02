@@ -1,4 +1,6 @@
 import React from 'react';
+import Icon from './Icon';
+import './UiKit.css';
 import {
   WEAPONS,
   TU_COSTS,
@@ -48,7 +50,7 @@ export default function TacticalHud({
                   <i style={{ width: `${(s.tu / s.maxTu) * 100}%`, background: '#52e052' }} />
                 </span>
               ) : (
-                <span className="sq-kia">KIA</span>
+                <span className="sq-kia"><Icon name="skull" size={12} /> KIA</span>
               )}
             </button>
           ))}
@@ -76,7 +78,7 @@ export default function TacticalHud({
 
             <div className="bars-stack">
               <div className="bar-row">
-                <span className="bar-lbl">HP</span>
+                <span className="bar-lbl"><Icon name="hp" size={12} />HP</span>
                 <div className="bar-track">
                   <div
                     className="bar-fill hp"
@@ -89,7 +91,7 @@ export default function TacticalHud({
               </div>
 
               <div className="bar-row">
-                <span className="bar-lbl">TU</span>
+                <span className="bar-lbl"><Icon name="tu" size={12} />TU</span>
                 <div className="bar-track">
                   <div
                     className="bar-fill tu"
@@ -138,7 +140,7 @@ export default function TacticalHud({
                   }
                   onClick={onReload}
                 >
-                  RECARREGAR ({TU_COSTS.RELOAD} TU)
+                  <Icon name="reload" size={14} /> RECARREGAR ({TU_COSTS.RELOAD} TU)
                 </button>
               )}
             </div>
@@ -153,6 +155,7 @@ export default function TacticalHud({
                 }
                 onClick={() => onSetActionMode(actionMode === 'snap' ? 'move' : 'snap')}
               >
+                <Icon name="snap" size={22} />
                 <span>[1] SNAP</span>
                 <small>{getShotTuCost(sel, 'snap')} TU</small>
               </button>
@@ -166,6 +169,7 @@ export default function TacticalHud({
                 }
                 onClick={() => onSetActionMode(actionMode === 'aimed' ? 'move' : 'aimed')}
               >
+                <Icon name="aimed" size={22} />
                 <span>[2] AIMED</span>
                 <small>{getShotTuCost(sel, 'aimed')} TU</small>
               </button>
@@ -180,11 +184,13 @@ export default function TacticalHud({
                   }
                   onClick={() => onSetActionMode(actionMode === 'auto' ? 'move' : 'auto')}
                 >
+                  <Icon name="auto" size={22} />
                   <span>[3] AUTO x3</span>
                   <small>{getShotTuCost(sel, 'auto')} TU</small>
                 </button>
               ) : (
                 <button className="retro-btn" disabled>
+                  <Icon name="auto" size={22} />
                   <span>AUTO N/D</span>
                   <small>PESADA</small>
                 </button>
@@ -195,6 +201,7 @@ export default function TacticalHud({
                 disabled={phase !== 'player' || sel.grenades <= 0 || sel.tu < GRENADE_SPEC.tuCost}
                 onClick={() => onSetActionMode(actionMode === 'grenade' ? 'move' : 'grenade')}
               >
+                <Icon name="grenade" size={22} />
                 <span>[G] GRANADA ({sel.grenades})</span>
                 <small>{GRENADE_SPEC.tuCost} TU</small>
               </button>
@@ -204,6 +211,7 @@ export default function TacticalHud({
                 disabled={phase !== 'player' || sel.tu < TU_COSTS.KNEEL}
                 onClick={onToggleKneel}
               >
+                <Icon name="kneel" size={22} />
                 <span>[K] {sel.kneeling ? 'LEVANTAR' : 'AJOELHAR'}</span>
                 <small>{TU_COSTS.KNEEL} TU</small>
               </button>
@@ -214,6 +222,7 @@ export default function TacticalHud({
                   disabled={phase !== 'player' || sel.tu < TU_COSTS.MEDIKIT}
                   onClick={() => onSetActionMode(actionMode === 'medikit' ? 'move' : 'medikit')}
                 >
+                  <Icon name="medikit" size={22} />
                   <span>[H] MEDIKIT ({sel.medikits})</span>
                   <small>{TU_COSTS.MEDIKIT} TU</small>
                 </button>
@@ -224,6 +233,7 @@ export default function TacticalHud({
                   onClick={onCycleReserve}
                   title="Impede que você gaste TU de movimento reservado para Tiro de Reação"
                 >
+                  <Icon name="reserve" size={22} />
                   <span>RESERVA: {sel.reservedTuMode.toUpperCase()}</span>
                   <small>{reservedVal > 0 ? `${reservedVal} TU` : 'LIVRE'}</small>
                 </button>
@@ -237,7 +247,7 @@ export default function TacticalHud({
                 onClick={() => onSetActionMode(actionMode === 'flare' ? 'move' : 'flare')}
                 title="Lançar sinalizador luminoso para clarear a fazenda à noite"
               >
-                🔥 [F] FLARE ({sel.flares || 0}) • {FLARE_SPEC.tuCost} TU
+                <Icon name="flare" size={14} /> [F] FLARE ({sel.flares || 0}) • {FLARE_SPEC.tuCost} TU
               </button>
               {sel.medikits > 0 && (
                 <button
@@ -257,14 +267,14 @@ export default function TacticalHud({
       <div className="hud-panel hud-right">
         <div className="turn-buttons">
           <button className="retro-btn" disabled={phase !== 'player'} onClick={onNextSoldier}>
-            PRÓX. SOLDADO [TAB]
+            <Icon name="next" size={16} /> PRÓX. SOLDADO [TAB]
           </button>
           <button
             className="retro-btn end-turn"
             disabled={phase !== 'player'}
             onClick={onEndTurn}
           >
-            ENCERRAR TURNO [ENTER]
+            <Icon name="endturn" size={16} /> ENCERRAR TURNO [ENTER]
           </button>
         </div>
 

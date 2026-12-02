@@ -1,4 +1,6 @@
 import React from 'react';
+import Icon from './Icon';
+import './UiKit.css';
 
 export default function TopBar({
   hud,
@@ -56,7 +58,7 @@ export default function TopBar({
                 title={`Centralizar em ${al.name} (${al.hp}/${al.maxHp} HP)`}
                 onClick={() => onCenterOn(al.x, al.y)}
               >
-                👽{i + 1}
+                <Icon name="alien" size={14} />{i + 1}
               </button>
             ))}
           </div>
@@ -76,17 +78,17 @@ export default function TopBar({
           onClick={onToggleRadar}
           title="Mostrar/ocultar Mini-mapa Radar tático"
         >
-          🗺️ RADAR
+          <Icon name="radar" size={14} /> RADAR
         </button>
         <button
           className={`mini-btn ${musicEnabled ? 'active-chip' : ''}`}
           onClick={onToggleMusic}
           title="Ativar/desativar trilha sonora Dark-Synth 1994"
         >
-          {musicEnabled ? '🎵 TRILHA' : '🔇 TRILHA'}
+          <Icon name="music" size={14} /> {musicEnabled ? 'TRILHA' : 'MUDO'}
         </button>
         <button className="mini-btn" onClick={onToggleMute} title="Ativar/desativar efeitos sonoros">
-          {muted ? '🔇 SFX' : '🔊 SFX'}
+          <Icon name={muted ? 'mute' : 'sound'} size={14} /> SFX
         </button>
         <button
           className={`mini-btn ${crtEnabled ? 'active-chip' : ''}`}

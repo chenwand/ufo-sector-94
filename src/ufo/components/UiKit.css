@@ -1,0 +1,183 @@
+/* UFO: SECTOR 94 — 1994 Metal Bevel UI Kit (overrides, loaded after UfoGame.css / HQScreen.css) */
+
+.px-icon { display: inline-block; vertical-align: middle; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.7)); }
+
+/* ---------- Riveted brushed-metal panels ---------- */
+.hud-panel,
+.hq-card,
+.hq-topbar,
+.ufo-topbar {
+  position: relative;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0) 8%),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.018) 0 1px, rgba(0, 0, 0, 0.03) 1px 3px),
+    linear-gradient(180deg, #1f2a36 0%, #121a23 100%);
+  border: 1px solid #0a0e13;
+  box-shadow:
+    inset 1px 1px 0 #5a6f86,
+    inset -1px -1px 0 #090d12,
+    inset 0 0 0 3px #1a2430,
+    0 3px 10px rgba(0, 0, 0, 0.55);
+}
+
+.hud-panel::before,
+.hud-panel::after,
+.hq-card::before,
+.hq-card::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #9fb3c8 0%, #4b5c6e 55%, #1a222c 100%);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+  z-index: 2;
+}
+.hud-panel::before,
+.hq-card::before { left: 4px; }
+.hud-panel::after,
+.hq-card::after { right: 4px; }
+
+/* ---------- Beveled buttons ---------- */
+.retro-btn,
+.mini-btn,
+.hq-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: linear-gradient(180deg, #4a5c70 0%, #2d3a49 48%, #202b37 52%, #2a3644 100%);
+  border: 1px solid #090d12;
+  box-shadow:
+    inset 1px 1px 0 #8197ae,
+    inset -1px -1px 0 #12191f,
+    0 2px 0 #06090d;
+  color: #dbe7f3;
+  text-shadow: 0 1px 0 #000;
+  transition: filter 0.08s, transform 0.05s;
+}
+
+.retro-btn:hover:not(:disabled),
+.mini-btn:hover,
+.hq-tab:hover { filter: brightness(1.22); }
+
+.retro-btn:active:not(:disabled),
+.mini-btn:active,
+.hq-tab:active {
+  transform: translateY(2px);
+  box-shadow: inset 1px 1px 0 #12191f, inset -1px -1px 0 #61768c, 0 0 0 #000;
+}
+
+.retro-btn:disabled { filter: grayscale(0.75) brightness(0.62); box-shadow: inset 1px 1px 0 #3a4654, 0 2px 0 #06090d; }
+
+/* Tactical action grid buttons: icon on top, label + TU cost below */
+.action-grid .retro-btn {
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 4px;
+  line-height: 1.1;
+}
+.action-grid .retro-btn span { font-size: 10px; letter-spacing: 0.4px; }
+.action-grid .retro-btn small { font-size: 9px; color: #ffd43b; }
+.action-grid .retro-btn .px-icon { color: #bfe6ff; }
+.retro-btn.fire .px-icon { color: #ffd166; }
+.retro-btn.explosive .px-icon { color: #ff8a4a; }
+.retro-btn.heal .px-icon { color: #69db7c; }
+.retro-btn.selected, .retro-btn.toggled {
+  background: linear-gradient(180deg, #2f7a56 0%, #1b4f38 50%, #123626 100%);
+  box-shadow: inset 1px 1px 0 #7dffbc, inset -1px -1px 0 #0a2016, 0 0 14px rgba(92, 255, 157, 0.45);
+}
+.retro-btn.end-turn {
+  background: linear-gradient(180deg, #b35a1a 0%, #8a3f0e 50%, #5e2a08 100%);
+  box-shadow: inset 1px 1px 0 #ffc489, inset -1px -1px 0 #3a1904, 0 2px 0 #06090d;
+}
+
+/* ---------- Segmented instrument gauges (HP / TU) ---------- */
+.bar-track {
+  position: relative;
+  background: #05080c;
+  border: 1px solid #000;
+  box-shadow: inset 0 1px 3px #000, 0 1px 0 #3a4a5b;
+  overflow: hidden;
+}
+.bar-track::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 5px, rgba(0, 0, 0, 0.85) 5px 6px);
+  pointer-events: none;
+}
+.bar-fill.hp { background: linear-gradient(180deg, #ff8080 0%, #e03131 55%, #8f1616 100%); }
+.bar-fill.tu { background: linear-gradient(180deg, #a8ff8f 0%, #37b24d 55%, #1e6b2c 100%); }
+.bar-lbl { display: inline-flex; align-items: center; gap: 3px; }
+.bar-lbl .px-icon { color: #ff6b6b; }
+.bar-row:nth-child(2) .bar-lbl .px-icon { color: #8ce99a; }
+
+/* ---------- Portrait frames ---------- */
+.sol-portrait-frame,
+.sq-thumb,
+.roster-portrait {
+  box-shadow: inset 0 0 0 2px #0a0e13, 0 0 0 1px #5a6f86, 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+
+/* ---------- Resource chips / top bars ---------- */
+.res-chip, .stat-chip {
+  background: linear-gradient(180deg, #0a0f15 0%, #11181f 100%);
+  border: 1px solid #000;
+  box-shadow: inset 0 1px 3px #000, 0 1px 0 #43566a;
+}
+.res-chip .px-icon { width: 16px; height: 16px; }
+.res-chip.iso .px-icon { color: #5cff9d; }
+.res-chip.alloy .px-icon { color: #66d9e8; }
+.res-chip.funds .px-icon { color: #ffd43b; }
+.res-chip.signal-chip .px-icon { color: #5cff9d; }
+.res-chip.day .px-icon { color: #ffa940; }
+
+/* ---------- HQ tabs ---------- */
+.hq-tab { padding: 8px 10px; font-size: 12px; }
+.hq-tab .px-icon { width: 18px; height: 18px; color: #9fc4e8; }
+.hq-tab.active .px-icon { color: #5cff9d; }
+.hq-tab.active {
+  background: linear-gradient(180deg, #2b7a55 0%, #1a4a35 50%, #103123 100%);
+  box-shadow: inset 1px 1px 0 #7dffbc, inset -1px -1px 0 #0a2016, 0 0 14px rgba(92, 255, 157, 0.35);
+}
+
+.card-hdr {
+  background: linear-gradient(90deg, rgba(92, 255, 157, 0.1), transparent 70%);
+  padding: 4px 6px;
+  border-left: 3px solid #5cff9d;
+}
+.card-hdr .px-icon { margin-right: 6px; color: #5cff9d; }
+
+/* ---------- Radar terrain map ---------- */
+.sector-terrain {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.sector-blip .px-icon { width: 20px; height: 20px; }
+.sector-blip.aerial_ufo { color: #ff6b6b; animation: blipPulse 1.2s ease-in-out infinite; }
+.sector-blip.crash_site { color: #ffa940; }
+.sector-blip.landed_ufo { color: #da77f2; }
+.sector-blip.final_bunker { color: #5cff9d; }
+.sector-blip .blip-txt { color: #fff; }
+@keyframes blipPulse {
+  0%, 100% { box-shadow: 0 0 6px rgba(255, 89, 94, 0.4); }
+  50% { box-shadow: 0 0 22px rgba(255, 89, 94, 0.95); }
+}
+
+.op-item .px-icon, .research-item .px-icon, .craft-item .px-icon { margin-right: 4px; }
+.op-item.aerial_ufo > .op-top .px-icon { color: #ff6b6b; }
+.op-item.crash_site > .op-top .px-icon { color: #ffa940; }
+.op-item.landed_ufo > .op-top .px-icon { color: #da77f2; }
+.op-item.final_bunker > .op-top .px-icon { color: #5cff9d; }
+
+/* Officer portrait badges (until VGA portraits arrive) */
+.off-badge {
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.45), inset -1px -1px 0 rgba(0, 0, 0, 0.55), 0 2px 4px #000;
+  font-family: 'Consolas', monospace;
+}
