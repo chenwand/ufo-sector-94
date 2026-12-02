@@ -101,8 +101,14 @@ export default function UfoGame({ onSwitchGame }) {
   const [crtEnabled, setCrtEnabled] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
 
-  // Stop ambient Dark-Synth cleanly if user switches to Astro World or unmounts
-  useEffect(() => () => music.stop(), []);
+  // Stop ambient Dark-Synth & night farm ambience cleanly if user switches or unmounts
+  useEffect(
+    () => () => {
+      music.stop();
+      sfx.stopAmbience();
+    },
+    []
+  );
 
   const toggleViewMode = useCallback(() => {
     setViewModeState((prev) => {
@@ -287,7 +293,7 @@ export default function UfoGame({ onSwitchGame }) {
 
       while (queue.length > 0) {
         const cur = queue.shift();
-        sfx.playExplosion();
+        sfx.playExplosion(cur.radius > 2.6);
         hd2dRef.current?.spawnExplosion(cur.x, cur.y, cur.radius);
         fxRef.current.explosions.push({
           x: cur.x,
@@ -324,6 +330,7 @@ export default function UfoGame({ onSwitchGame }) {
         }
 
         if (res.destroyedObjects.length > 0) {
+          sfx.playDestroyStructure(res.destroyedObjects[0].label);
           addPopup(cur.x, cur.y, `${res.destroyedObjects.length} ESTRUTURA(S) DESTRUÍDA(S)`, '#ffa940');
           pushLog(`${cur.label} destruiu ${res.destroyedObjects.map((o) => o.label).slice(0, 3).join(', ')}.`, 'info');
         }
@@ -410,6 +417,7 @@ export default function UfoGame({ onSwitchGame }) {
           sfx.playHit();
           hd2dRef.current?.spawnImpact(shotRes.to.x, shotRes.to.y, weapon.projectileType === 'plasma' ? 'plasma' : weapon.projectileType === 'laser' ? 'laser' : 'wall');
           if (shotRes.destroyedObject) {
+            sfx.playDestroyStructure(shotRes.destroyedObject);
             addPopup(shotRes.to.x, shotRes.to.y, `${shotRes.destroyedObject.toUpperCase()} DESTRUÍDO!`, '#ffa940');
             pushLog(`Disparo de ${shooter.name} destruiu ${shotRes.destroyedObject}!`, 'info');
             recomputeVisibility(g.grid, g.units);
@@ -458,7 +466,7 @@ export default function UfoGame({ onSwitchGame }) {
         const isVisibleStep = isPlayerUnit || g.grid[startY][startX].visible || g.grid[step.y][step.x].visible;
 
         if (isVisibleStep) {
-          sfx.playStep();
+          sfx.playStep(g.grid[step.y][step.x].terrain);
           hd2dRef.current?.spawnFootDust(startX, startY);
           if (!isPlayerUnit) {
             setAlienBanner('⚠ ATIVIDADE ALIENÍGENA AVISTADA!');
@@ -497,7 +505,7 @@ export default function UfoGame({ onSwitchGame }) {
               !previouslySeenAliens.has(u.id)
           );
           if (newlySpotted) {
-            sfx.playReactionAlert();
+            sfx.playAlienSpotted();
             addPopup(newlySpotted.x, newlySpotted.y, 'ALIEN AVISTADO!', '#ff4d4f');
             pushLog(`👁️ ${unit.name} avistou ${newlySpotted.name}! Movimento interrompido.`, 'reaction');
             // Still allow enemy reaction check before stopping!
@@ -611,7 +619,7 @@ export default function UfoGame({ onSwitchGame }) {
     }
     u.tu -= TU_COSTS.KNEEL;
     u.kneeling = !u.kneeling;
-    sfx.playUiClick();
+    sfx.playKneel();
     addPopup(u.x, u.y, u.kneeling ? 'AJOELHADO (+15% MIRA)' : 'DE PÉ', '#7ce8ff');
     pushLog(`${u.name} ${u.kneeling ? 'ajoelhou (+15% precisão)' : 'levantou'}.`, 'info');
     syncHud();
@@ -630,7 +638,7 @@ export default function UfoGame({ onSwitchGame }) {
     }
     u.tu -= TU_COSTS.RELOAD;
     u.ammo = w.maxAmmo;
-    sfx.playDoor();
+    sfx.playReload();
     addPopup(u.x, u.y, 'RECARREGADO!', '#69db7c');
     pushLog(`${u.name} recarregou ${w.name}.`, 'info');
     syncHud();
@@ -833,7 +841,7 @@ export default function UfoGame({ onSwitchGame }) {
         sel.tu -= GRENADE_SPEC.tuCost;
         sel.grenades -= 1;
         sel.facing = getDirection(sel.x, sel.y, tx, ty);
-        sfx.playUiClick();
+        sfx.playThrow();
 
         fxRef.current.projectiles.push({
           from: { x: sel.x, y: sel.y },
@@ -844,7 +852,9 @@ export default function UfoGame({ onSwitchGame }) {
           duration: 450,
           progress: 0,
         });
-        await sleep(460);
+        await sleep(430);
+        sfx.playGrenadeBounce();
+        await sleep(165);
 
         await triggerExplosion(tx, ty, sel, GRENADE_SPEC.radius, GRENADE_SPEC.minDmg, GRENADE_SPEC.maxDmg, 'GRANADA');
         checkMissionEnd();
@@ -871,7 +881,7 @@ export default function UfoGame({ onSwitchGame }) {
         sel.tu -= FLARE_SPEC.tuCost;
         sel.flares -= 1;
         sel.facing = getDirection(sel.x, sel.y, tx, ty);
-        sfx.playUiClick();
+        sfx.playThrow();
 
         fxRef.current.projectiles.push({
           from: { x: sel.x, y: sel.y },
@@ -1339,6 +1349,7 @@ export default function UfoGame({ onSwitchGame }) {
           onCloseHelp={() => setShowHelp(false)}
           onStartMission={() => {
             sfx.playTurnChime();
+            sfx.startAmbience();
             if (musicEnabled) music.start();
             setPhase('player');
           }}
