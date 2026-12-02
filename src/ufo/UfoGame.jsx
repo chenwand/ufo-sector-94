@@ -30,6 +30,11 @@ import {
 } from './renderer/isoRenderer';
 import { HD2DRenderer } from './renderer/hd2dRenderer';
 import { sfx } from './audio/sfx';
+import { music } from './audio/music';
+import TopBar from './components/TopBar';
+import TacticalHud from './components/TacticalHud';
+import MissionModals from './components/MissionModals';
+import RadarMinimap from './components/RadarMinimap';
 import './UfoGame.css';
 
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
@@ -90,9 +95,14 @@ export default function UfoGame({ onSwitchGame }) {
   const [alienBanner, setAlienBanner] = useState('');
   const [logs, setLogs] = useState([]);
   const [muted, setMuted] = useState(false);
+  const [musicEnabled, setMusicEnabled] = useState(true);
+  const [radarVisible, setRadarVisible] = useState(true);
   const [viewMode, setViewModeState] = useState('hd2d'); // 'hd2d' | '2d'
   const [crtEnabled, setCrtEnabled] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+
+  // Stop ambient Dark-Synth cleanly if user switches to Astro World or unmounts
+  useEffect(() => () => music.stop(), []);
 
   const toggleViewMode = useCallback(() => {
     setViewModeState((prev) => {
@@ -1186,86 +1196,38 @@ export default function UfoGame({ onSwitchGame }) {
     setMuted(next);
   };
 
+  const toggleMusic = () => {
+    const next = !musicEnabled;
+    setMusicEnabled(next);
+    music.setEnabled(next);
+    sfx.playUiClick();
+  };
+
   const sel = hud?.selected;
-  const selWeapon = sel ? WEAPONS[sel.weaponId] : null;
   const reservedVal = sel ? getReservedTuValue(sel) : 0;
 
   return (
     <div className="ufo-shell" ref={containerRef}>
-      {/* TOP RETRO TACTICAL HEADER */}
-      <header className="ufo-topbar">
-        <div className="ufo-brand">
-          <span className="ufo-badge">X-COM // 1994</span>
-          <h1>UFO: SECTOR 94</h1>
-          <span className="ufo-loc">QUEDA DE OVNI — FAZENDA NOTURNA</span>
-        </div>
-
-        <div className="ufo-top-stats">
-          <div className="stat-chip">
-            <span className="lbl">TURNO</span>
-            <span className="val amber">{hud?.turn ?? 1}</span>
-          </div>
-          <div className="stat-chip">
-            <span className="lbl">ESQUADRÃO</span>
-            <span className="val green">{hud?.aliveXcom ?? 4}/4</span>
-          </div>
-          <div className="stat-chip">
-            <span className="lbl">HOSTIS</span>
-            <span className="val red">{hud?.aliveAliens ?? 6}</span>
-          </div>
-
-          {/* Iconic 1994 X-COM Spotted Alien Red Alert Buttons! */}
-          {hud?.visibleAliens?.length > 0 && (
-            <div className="spotted-bar">
-              <span className="spotted-lbl">AVISTADOS:</span>
-              {hud.visibleAliens.map((al, i) => (
-                <button
-                  key={al.id}
-                  className="spotted-btn"
-                  title={`Centralizar em ${al.name} (${al.hp}/${al.maxHp} HP)`}
-                  onClick={() => {
-                    centerCameraOn(al.x, al.y);
-                    sfx.playUiClick();
-                  }}
-                >
-                  👽{i + 1}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="ufo-top-actions">
-          <button
-            className={`mini-btn ${viewMode === 'hd2d' ? 'hd2d-chip' : ''}`}
-            onClick={toggleViewMode}
-            title="Alternar entre 2.5D HD-2D (Three.js Diorama) e 2D Clássico 1994"
-          >
-            {viewMode === 'hd2d' ? '✨ 2.5D HD-2D' : '👾 2D 1994'}
-          </button>
-          <button
-            className={`mini-btn ${crtEnabled ? 'active-chip' : ''}`}
-            onClick={() => setCrtEnabled((v) => !v)}
-            title="Ativar/desativar scanlines de monitor CRT 1994"
-          >
-            📺 CRT {crtEnabled ? 'ON' : 'OFF'}
-          </button>
-          <button className="mini-btn" onClick={toggleMute}>
-            {muted ? '🔇 MUDO' : '🔊 SOM'}
-          </button>
-          <button className="mini-btn" onClick={() => setShowHelp((v) => !v)}>
-            ❓ AJUDA
-          </button>
-          <button className="mini-btn" onClick={() => initNewMission(true)}>
-            🔄 NOVO MAPA
-          </button>
-          {onSwitchGame && (
-            <button className="mini-btn switch-btn" onClick={onSwitchGame}>
-              🚀 ASTRO WORLD
-            </button>
-          )}
-        </div>
-      </header>
+      <TopBar
+        hud={hud}
+        viewMode={viewMode}
+        onToggleViewMode={toggleViewMode}
+        crtEnabled={crtEnabled}
+        onToggleCrt={() => setCrtEnabled((v) => !v)}
+        musicEnabled={musicEnabled}
+        onToggleMusic={toggleMusic}
+        muted={muted}
+        onToggleMute={toggleMute}
+        radarVisible={radarVisible}
+        onToggleRadar={() => setRadarVisible((v) => !v)}
+        onToggleHelp={() => setShowHelp((v) => !v)}
+        onNewMission={() => initNewMission(true)}
+        onCenterOn={(x, y) => {
+          centerCameraOn(x, y);
+          sfx.playUiClick();
+        }}
+        onSwitchGame={onSwitchGame}
+      />
 
       {/* MAIN BATTLESCAPE VIEWPORT (2.5D HD-2D Three.js Diorama OR Classic 2D Isometric) */}
       <div className={`ufo-viewport ${crtEnabled ? 'crt-on' : ''} ${viewMode === 'hd2d' ? 'hd2d-on' : ''}`}>
@@ -1285,7 +1247,6 @@ export default function UfoGame({ onSwitchGame }) {
               onContextMenu={(e) => e.preventDefault()}
             />
             <canvas ref={overlayCanvasRef} className="ufo-overlay-canvas" />
-            {/* Signature HD-2D Tilt-Shift Miniature Diorama Blur */}
             <div className="hd2d-tilt-shift-top" />
             <div className="hd2d-tilt-shift-bottom" />
           </>
@@ -1306,6 +1267,18 @@ export default function UfoGame({ onSwitchGame }) {
         )}
 
         {crtEnabled && <div className="crt-scanlines" />}
+
+        {/* Clickable 1994 Tactical Phosphor Radar Minimap */}
+        {radarVisible && (
+          <RadarMinimap
+            gameRef={gameRef}
+            selectedIdRef={selectedIdRef}
+            onPanTo={(gx, gy) => {
+              centerCameraOn(gx, gy);
+              sfx.playUiClick();
+            }}
+          />
+        )}
 
         {/* Zoom, Orbit Rotate (Q/E) & Center Controls */}
         <div className="cam-controls">
@@ -1351,28 +1324,6 @@ export default function UfoGame({ onSwitchGame }) {
           </button>
         </div>
 
-        {/* Classic 1994 HIDDEN MOVEMENT Screen / Alert Banner */}
-        {phase === 'alien' && alienBanner && (
-          alienBanner === 'MOVIMENTO OCULTO...' ? (
-            <div className="hidden-movement-card">
-              <div className="hm-art-frame">
-                <img src="/ufo-art/hidden_movement.jpg" alt="Movimento Oculto" />
-                <div className="hm-art-caption">
-                  <div className="hm-title">TURNO ALIENÍGENA</div>
-                  <div className="hm-sub">MOVIMENTO OCULTO...</div>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="hidden-movement-banner">
-              <div className="hm-box">
-                <div className="hm-title">TURNO ALIENÍGENA</div>
-                <div className="hm-sub">{alienBanner}</div>
-              </div>
-            </div>
-          )
-        )}
-
         {/* Active Aim Mode Indicator */}
         {phase === 'player' && actionMode !== 'move' && (
           <div className="aim-banner">
@@ -1380,359 +1331,36 @@ export default function UfoGame({ onSwitchGame }) {
           </div>
         )}
 
-        {/* Quick Controls Overlay */}
-        {showHelp && (
-          <div className="help-popover">
-            <div className="help-head">
-              <span>MANUAL TÁTICO — SECTOR 94</span>
-              <button onClick={() => setShowHelp(false)}>✕</button>
-            </div>
-            <ul>
-              <li><strong>Clique Esq:</strong> Mover / Selecionar soldado / Abrir porta do OVNI (adjacente) / Atirar no alvo</li>
-              <li><strong>Clique Dir:</strong> Cancelar mira ou girar soldado (1 TU) — Arrastar move a câmera</li>
-              <li><strong>WASD / Setas:</strong> Mover a câmera | <strong>Q / E:</strong> Girar diorama 3D | <strong>Scroll:</strong> Zoom</li>
-              <li><strong>1 / 2 / 3:</strong> Snap / Aimed / Auto | <strong>G:</strong> Granada | <strong>F:</strong> Flare Noturno | <strong>K:</strong> Ajoelhar (+15% mira)</li>
-              <li><strong>R:</strong> Recarregar | <strong>H:</strong> Medikit | <strong>TAB:</strong> Próximo soldado | <strong>ENTER:</strong> Fim do turno</li>
-              <li><strong>Tiro de Reação:</strong> Deixe TU sobrando no fim do turno (use o botão <em>Reserva TU</em>) para atirar automaticamente nos Sectoids!</li>
-            </ul>
-          </div>
-        )}
+        <MissionModals
+          phase={phase}
+          hud={hud}
+          alienBanner={alienBanner}
+          showHelp={showHelp}
+          onCloseHelp={() => setShowHelp(false)}
+          onStartMission={() => {
+            sfx.playTurnChime();
+            if (musicEnabled) music.start();
+            setPhase('player');
+          }}
+          onNewMission={() => initNewMission(true)}
+        />
       </div>
 
-      {/* CLASSIC 1994 X-COM BOTTOM TACTICAL DASHBOARD */}
-      <footer className="ufo-hud">
-        {/* LEFT: SQUAD ROSTER + SELECTED SOLDIER STATS */}
-        <div className="hud-panel hud-squad">
-          <div className="squad-tabs">
-            {hud?.xcom?.map((s, idx) => (
-              <button
-                key={s.id}
-                className={`squad-tab ${s.id === selectedId ? 'active' : ''} ${!s.alive ? 'dead' : ''}`}
-                onClick={() => s.alive && selectSoldier(s.id, true)}
-                disabled={!s.alive}
-              >
-                <div className="sq-top">
-                  <img
-                    className="sq-thumb"
-                    src={`/ufo-art/${s.id}.jpg`}
-                    alt={s.name}
-                  />
-                  <span className="sq-num">#{idx + 1}</span>
-                </div>
-                <span className="sq-name">{s.name.split(' ')[1]}</span>
-                {s.alive ? (
-                  <span className="sq-mini-bars">
-                    <i style={{ width: `${(s.hp / s.maxHp) * 100}%`, background: '#ff5252' }} />
-                    <i style={{ width: `${(s.tu / s.maxTu) * 100}%`, background: '#52e052' }} />
-                  </span>
-                ) : (
-                  <span className="sq-kia">KIA</span>
-                )}
-              </button>
-            ))}
-          </div>
-
-          {sel && (
-            <div className="soldier-card">
-              <div className="sol-header">
-                <div
-                  className={`sol-portrait-frame ${sel.hp < sel.maxHp * 0.45 ? 'wounded' : ''}`}
-                  style={{ borderColor: sel.visorColor }}
-                >
-                  <img
-                    className="sol-portrait-img"
-                    src={`/ufo-art/${sel.id}.jpg`}
-                    alt={sel.name}
-                  />
-                </div>
-                <div className="sol-meta">
-                  <div className="sol-name">
-                    {sel.name} <span className="sol-stance">{sel.kneeling ? '• AJOELHADO' : '• DE PÉ'}</span>
-                  </div>
-                  <div className="sol-role">
-                    {sel.role} • MIRA {sel.accuracy} • REAÇÃO {sel.reactions}
-                  </div>
-                </div>
-              </div>
-
-              <div className="bars-stack">
-                <div className="bar-row">
-                  <span className="bar-lbl">HP</span>
-                  <div className="bar-track">
-                    <div
-                      className="bar-fill hp"
-                      style={{ width: `${Math.round((sel.hp / sel.maxHp) * 100)}%` }}
-                    />
-                  </div>
-                  <span className="bar-val">
-                    {sel.hp}/{sel.maxHp}
-                  </span>
-                </div>
-
-                <div className="bar-row">
-                  <span className="bar-lbl">TU</span>
-                  <div className="bar-track">
-                    <div
-                      className="bar-fill tu"
-                      style={{ width: `${Math.round((sel.tu / sel.maxTu) * 100)}%` }}
-                    />
-                    {reservedVal > 0 && (
-                      <div
-                        className="bar-reserve-marker"
-                        style={{ width: `${Math.min(100, Math.round((reservedVal / sel.maxTu) * 100))}%` }}
-                        title={`TU Reservado: ${reservedVal}`}
-                      />
-                    )}
-                  </div>
-                  <span className="bar-val">
-                    {sel.tu}/{sel.maxTu}
-                  </span>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* CENTER: WEAPON & CLASSIC X-COM ACTION BUTTONS */}
-        <div className="hud-panel hud-actions">
-          {sel && selWeapon && (
-            <>
-              <div className="weapon-strip">
-                <div>
-                  <span className="wpn-name">{selWeapon.name}</span>
-                  <span className="wpn-ammo">
-                    MUNIÇÃO: <strong>{selWeapon.infiniteAmmo ? '∞ LASER' : `${sel.ammo}/${selWeapon.maxAmmo}`}</strong>
-                  </span>
-                </div>
-                {!selWeapon.infiniteAmmo && (
-                  <button
-                    className="retro-btn sm"
-                    disabled={phase !== 'player' || sel.ammo >= selWeapon.maxAmmo || sel.tu < TU_COSTS.RELOAD}
-                    onClick={handleReload}
-                  >
-                    RECARREGAR ({TU_COSTS.RELOAD} TU)
-                  </button>
-                )}
-              </div>
-
-              <div className="action-grid">
-                <button
-                  className={`retro-btn fire ${actionMode === 'snap' ? 'selected' : ''}`}
-                  disabled={phase !== 'player' || sel.tu < getShotTuCost(sel, 'snap') || (!selWeapon.infiniteAmmo && sel.ammo <= 0)}
-                  onClick={() => setActionMode(actionMode === 'snap' ? 'move' : 'snap')}
-                >
-                  <span>[1] SNAP</span>
-                  <small>{getShotTuCost(sel, 'snap')} TU</small>
-                </button>
-
-                <button
-                  className={`retro-btn fire ${actionMode === 'aimed' ? 'selected' : ''}`}
-                  disabled={phase !== 'player' || sel.tu < getShotTuCost(sel, 'aimed') || (!selWeapon.infiniteAmmo && sel.ammo <= 0)}
-                  onClick={() => setActionMode(actionMode === 'aimed' ? 'move' : 'aimed')}
-                >
-                  <span>[2] AIMED</span>
-                  <small>{getShotTuCost(sel, 'aimed')} TU</small>
-                </button>
-
-                {selWeapon.modes.auto ? (
-                  <button
-                    className={`retro-btn fire ${actionMode === 'auto' ? 'selected' : ''}`}
-                    disabled={phase !== 'player' || sel.tu < getShotTuCost(sel, 'auto') || (!selWeapon.infiniteAmmo && sel.ammo <= 0)}
-                    onClick={() => setActionMode(actionMode === 'auto' ? 'move' : 'auto')}
-                  >
-                    <span>[3] AUTO x3</span>
-                    <small>{getShotTuCost(sel, 'auto')} TU</small>
-                  </button>
-                ) : (
-                  <button className="retro-btn" disabled>
-                    <span>AUTO N/D</span>
-                    <small>PESADA</small>
-                  </button>
-                )}
-
-                <button
-                  className={`retro-btn explosive ${actionMode === 'grenade' ? 'selected' : ''}`}
-                  disabled={phase !== 'player' || sel.grenades <= 0 || sel.tu < GRENADE_SPEC.tuCost}
-                  onClick={() => setActionMode(actionMode === 'grenade' ? 'move' : 'grenade')}
-                >
-                  <span>[G] GRANADA ({sel.grenades})</span>
-                  <small>{GRENADE_SPEC.tuCost} TU</small>
-                </button>
-
-                <button
-                  className={`retro-btn ${sel.kneeling ? 'toggled' : ''}`}
-                  disabled={phase !== 'player' || sel.tu < TU_COSTS.KNEEL}
-                  onClick={handleToggleKneel}
-                >
-                  <span>[K] {sel.kneeling ? 'LEVANTAR' : 'AJOELHAR'}</span>
-                  <small>{TU_COSTS.KNEEL} TU</small>
-                </button>
-
-                {sel.medikits > 0 ? (
-                  <button
-                    className={`retro-btn heal ${actionMode === 'medikit' ? 'selected' : ''}`}
-                    disabled={phase !== 'player' || sel.tu < TU_COSTS.MEDIKIT}
-                    onClick={() => setActionMode(actionMode === 'medikit' ? 'move' : 'medikit')}
-                  >
-                    <span>[H] MEDIKIT ({sel.medikits})</span>
-                    <small>{TU_COSTS.MEDIKIT} TU</small>
-                  </button>
-                ) : (
-                  <button
-                    className={`retro-btn reserve ${sel.reservedTuMode !== 'none' ? 'toggled' : ''}`}
-                    disabled={phase !== 'player'}
-                    onClick={handleCycleReserve}
-                    title="Impede que você gaste TU de movimento reservado para Tiro de Reação"
-                  >
-                    <span>RESERVA: {sel.reservedTuMode.toUpperCase()}</span>
-                    <small>{reservedVal > 0 ? `${reservedVal} TU` : 'LIVRE'}</small>
-                  </button>
-                )}
-              </div>
-
-              <div className="extra-reserve-row" style={{ gap: '6px' }}>
-                <button
-                  className={`retro-btn sm explosive ${actionMode === 'flare' ? 'selected' : ''}`}
-                  disabled={phase !== 'player' || (sel.flares || 0) <= 0 || sel.tu < FLARE_SPEC.tuCost}
-                  onClick={() => setActionMode(actionMode === 'flare' ? 'move' : 'flare')}
-                  title="Lançar sinalizador luminoso para clarear a fazenda à noite"
-                >
-                  🔥 [F] FLARE ({sel.flares || 0}) • {FLARE_SPEC.tuCost} TU
-                </button>
-                {sel.medikits > 0 && (
-                  <button
-                    className={`retro-btn sm reserve ${sel.reservedTuMode !== 'none' ? 'toggled' : ''}`}
-                    disabled={phase !== 'player'}
-                    onClick={handleCycleReserve}
-                  >
-                    RESERVA TU: {sel.reservedTuMode.toUpperCase()} ({reservedVal} TU)
-                  </button>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* RIGHT: TURN CONTROL + COMBAT LOG */}
-        <div className="hud-panel hud-right">
-          <div className="turn-buttons">
-            <button className="retro-btn" disabled={phase !== 'player'} onClick={handleNextSoldier}>
-              PRÓX. SOLDADO [TAB]
-            </button>
-            <button
-              className="retro-btn end-turn"
-              disabled={phase !== 'player'}
-              onClick={handleEndTurn}
-            >
-              ENCERRAR TURNO [ENTER]
-            </button>
-          </div>
-
-          <div className="combat-log">
-            {logs.map((entry) => (
-              <div key={entry.id} className={`log-line ${entry.type}`}>
-                &gt; {entry.text}
-              </div>
-            ))}
-          </div>
-        </div>
-      </footer>
-
-      {/* MISSION BRIEFING MODAL (1994 X-COM STYLE) */}
-      {phase === 'briefing' && (
-        <div className="ufo-modal-backdrop">
-          <div className="ufo-modal">
-            <div className="briefing-hero">
-              <img src="/ufo-art/briefing_crash.jpg" alt="Queda de OVNI na Fazenda" />
-              <div className="briefing-hero-tag">INTERCEPTAÇÃO CONFIRMADA // SETOR 94</div>
-            </div>
-            <h2>OPERAÇÃO: FAZENDA NOTURNA</h2>
-            <p>
-              Nosso radar abateu um <strong>OVNI Batedor</strong> sobre uma zona rural à noite.
-              O transporte <em>Skyranger-1</em> pousou no quadrante Sudoeste com 4 agentes X-COM.
-            </p>
-            <div className="briefing-grid">
-              <div>
-                <strong>🎯 OBJETIVO</strong>
-                <span>Avançar pela fazenda, invadir o OVNI caído e neutralizar os 6 Sectoids.</span>
-              </div>
-              <div>
-                <strong>⚡ REGRAS CLÁSSICAS 1994</strong>
-                <span>
-                  Tudo custa <em>Time Units (TU)</em>. Guarde TU no fim do turno para disparar{' '}
-                  <strong>Tiros de Reação</strong> no turno inimigo!
-                </span>
-              </div>
-              <div>
-                <strong>💥 CENÁRIO DESTRUTÍVEL</strong>
-                <span>
-                  Granadas e o Canhão Pesado destroem muros, cercas, árvores e até o casco do OVNI.
-                  Cuidado com o Reator verde lá dentro!
-                </span>
-              </div>
-            </div>
-            <button
-              className="retro-btn launch-btn"
-              onClick={() => {
-                sfx.playTurnChime();
-                setPhase('player');
-              }}
-            >
-              ▶ INICIAR MISSÃO TÁTICA
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* VICTORY / DEFEAT DEBRIEFING MODAL */}
-      {(phase === 'victory' || phase === 'defeat') && hud && (
-        <div className="ufo-modal-backdrop">
-          <div className={`ufo-modal ${phase}`}>
-            <div className="modal-tag">RELATÓRIO DA MISSÃO — X-COM HQ</div>
-            <h2>{phase === 'victory' ? '🏆 MISSÃO CUMPRIDA!' : '💀 ESQUADRÃO PERDIDO'}</h2>
-            <p>
-              {phase === 'victory'
-                ? 'O OVNI foi assegurado e toda tecnologia alienígena está pronta para pesquisa na base!'
-                : 'A força alienígena dominou o local da queda. O Conselho exige nova incursão.'}
-            </p>
-            <div className="debrief-stats">
-              <div>
-                <span>Turnos Jogados</span>
-                <strong>{hud.turn}</strong>
-              </div>
-              <div>
-                <span>Alienígenas Eliminados</span>
-                <strong>
-                  {hud.stats.aliensKilled} / {hud.stats.totalAliens}
-                </strong>
-              </div>
-              <div>
-                <span>Soldados Sobreviventes</span>
-                <strong>{hud.aliveXcom} / 4</strong>
-              </div>
-              <div>
-                <span>Precisão X-COM</span>
-                <strong>
-                  {hud.stats.shotsFired > 0
-                    ? `${Math.round((hud.stats.shotsHit / hud.stats.shotsFired) * 100)}%`
-                    : '0%'}
-                </strong>
-              </div>
-              <div>
-                <span>Tiros de Reação</span>
-                <strong>{hud.stats.reactionShots}</strong>
-              </div>
-              <div>
-                <span>Estruturas Destruídas</span>
-                <strong>{hud.stats.objectsDestroyed}</strong>
-              </div>
-            </div>
-            <button className="retro-btn launch-btn" onClick={() => initNewMission(true)}>
-              🔄 JOGAR NOVA MISSÃO
-            </button>
-          </div>
-        </div>
-      )}
+      <TacticalHud
+        hud={hud}
+        selectedId={selectedId}
+        actionMode={actionMode}
+        phase={phase}
+        reservedVal={reservedVal}
+        logs={logs}
+        onSelectSoldier={selectSoldier}
+        onSetActionMode={setActionMode}
+        onReload={handleReload}
+        onToggleKneel={handleToggleKneel}
+        onCycleReserve={handleCycleReserve}
+        onNextSoldier={handleNextSoldier}
+        onEndTurn={handleEndTurn}
+      />
     </div>
   );
 }

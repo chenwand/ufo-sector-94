@@ -181,3 +181,45 @@ export function computeHitChance(grid, shooter, targetX, targetY, modeKey, targe
     dist: Math.round(dist * 10) / 10,
   };
 }
+
+// Inspect directional cover around a walkable tile (for tactical cover shield preview before moving!)
+export function getTileCoverInfo(grid, x, y) {
+  if (!inBounds(x, y)) return { bestCover: 0, dirs: [] };
+  const tile = grid[y][x];
+  if (OBJECT_PROPS[tile.object]?.blocksMove) return { bestCover: 0, dirs: [] };
+
+  const checks = [
+    { dx: 0, dy: -1, side: 'N' },
+    { dx: 1, dy: 0, side: 'E' },
+    { dx: 0, dy: 1, side: 'S' },
+    { dx: -1, dy: 0, side: 'W' },
+  ];
+
+  const dirs = [];
+  let bestCover = 0;
+
+  for (const c of checks) {
+    const nx = x + c.dx;
+    const ny = y + c.dy;
+    if (!inBounds(nx, ny)) continue;
+    const nTile = grid[ny][nx];
+    if (!nTile.explored) continue;
+    const props = OBJECT_PROPS[nTile.object];
+    if (props && props.cover >= 20) {
+      const full = Boolean(props.blocksLOS || props.cover >= 100);
+      dirs.push({
+        dx: c.dx,
+        dy: c.dy,
+        side: c.side,
+        cover: full ? 100 : props.cover,
+        full,
+        label: props.label || 'Cobertura',
+      });
+      if ((full ? 100 : props.cover) > bestCover) {
+        bestCover = full ? 100 : props.cover;
+      }
+    }
+  }
+
+  return { bestCover, dirs };
+}

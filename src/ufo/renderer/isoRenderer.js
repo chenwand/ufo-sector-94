@@ -7,6 +7,7 @@ import {
   GRENADE_SPEC,
 } from '../engine/constants.js';
 import { pixelAtlas } from './pixelAtlas.js';
+import { getTileCoverInfo } from '../engine/visibility.js';
 
 // Preload crisp 64x64 transparent PNG character sprites (all 5 animation poses!) for 2D mode too
 const hdSpriteCache = {};
@@ -379,10 +380,28 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
         }
       }
 
-      // Hovered tile reticle
+      // Hovered tile reticle (+ directional cover indicator in move mode!)
       if (hoveredTile && hoveredTile.x === x && hoveredTile.y === y) {
         const cursorColor = actionMode !== 'move' ? '#ff4d4f' : '#69f0ae';
         drawDiamond(ctx, pos.x, pos.y, `${cursorColor}26`, cursorColor, 2);
+
+        if (actionMode === 'move') {
+          const cov = getTileCoverInfo(grid, x, y);
+          if (cov.dirs.length > 0) {
+            const txt = cov.bestCover >= 100 ? '🛡 TOTAL' : `🛡 -${cov.bestCover}%`;
+            const col = cov.bestCover >= 100 ? '#5cecff' : '#ffd43b';
+            ctx.font = 'bold 10px monospace';
+            ctx.textAlign = 'center';
+            const bw = txt.length * 6.5 + 8;
+            ctx.fillStyle = 'rgba(5, 8, 14, 0.9)';
+            ctx.fillRect(pos.x - bw / 2, pos.y + TILE_H + 3, bw, 14);
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(pos.x - bw / 2, pos.y + TILE_H + 3, bw, 14);
+            ctx.fillStyle = col;
+            ctx.fillText(txt, pos.x, pos.y + TILE_H + 13);
+          }
+        }
       }
 
       // A* Movement Path Preview Dots

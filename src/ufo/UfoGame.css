@@ -414,6 +414,64 @@
   color: #ffd43b;
 }
 
+/* 1994 Tactical Phosphor Radar Minimap */
+.radar-box {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  z-index: 6;
+  background: rgba(6, 12, 18, 0.92);
+  border: 2px solid #2f5c4e;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.7), inset 0 0 12px rgba(72, 245, 180, 0.12);
+  padding: 5px;
+  width: 144px;
+}
+
+.radar-hdr {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 9px;
+  font-weight: bold;
+  letter-spacing: 0.7px;
+  color: #5cff9d;
+  margin-bottom: 4px;
+}
+
+.radar-live {
+  color: #ff595e;
+  font-size: 8px;
+}
+
+.radar-canvas {
+  display: block;
+  width: 132px;
+  height: 132px;
+  border: 1px solid #26473d;
+  cursor: crosshair;
+  image-rendering: pixelated;
+}
+
+.radar-legend {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 9px;
+  color: #8eb3a2;
+}
+
+.radar-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.radar-legend i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+}
+
 .hidden-movement-banner {
   position: absolute;
   top: 18px;

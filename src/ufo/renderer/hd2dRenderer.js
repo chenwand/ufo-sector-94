@@ -8,6 +8,36 @@ import {
 } from '../engine/constants.js';
 import { HD2DMaterialLibrary } from './hd2dTextures.js';
 import { HD2DVfxSystem } from './hd2dVfx.js';
+import { getTileCoverInfo } from '../engine/visibility.js';
+
+function drawMiniShield(ctx, cx, cy, isFull) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 8);
+  ctx.lineTo(cx + 6.5, cy - 5);
+  ctx.lineTo(cx + 5.5, cy + 2);
+  ctx.lineTo(cx, cy + 7);
+  ctx.lineTo(cx - 5.5, cy + 2);
+  ctx.lineTo(cx - 6.5, cy - 5);
+  ctx.closePath();
+  ctx.fillStyle = isFull ? 'rgba(56, 224, 245, 0.92)' : 'rgba(255, 196, 61, 0.25)';
+  ctx.fill();
+  if (!isFull) {
+    // Half-filled left side for partial cover!
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 8);
+    ctx.lineTo(cx, cy + 7);
+    ctx.lineTo(cx - 5.5, cy + 2);
+    ctx.lineTo(cx - 6.5, cy - 5);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255, 196, 61, 0.92)';
+    ctx.fill();
+  }
+  ctx.strokeStyle = isFull ? '#e6ffff' : '#ffd43b';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  ctx.restore();
+}
 
 const FACING_VECTORS = [
   [0, -1],  // 0 N
@@ -1029,6 +1059,40 @@ export class HD2DRenderer {
           overlayCtx.fillRect(bx - 1, by - 1, barW + 2, 5);
           overlayCtx.fillStyle = u.isLeader ? '#ff922b' : '#ff3b30';
           overlayCtx.fillRect(bx, by, Math.round(barW * Math.max(0, u.hp / u.maxHp)), 3);
+        }
+      }
+
+      // Directional Tactical Cover Shields on hovered tile before moving!
+      if (actionMode === 'move' && hoveredTile && grid[hoveredTile.y]?.[hoveredTile.x]?.explored) {
+        const cov = getTileCoverInfo(grid, hoveredTile.x, hoveredTile.y);
+        if (cov.dirs.length > 0) {
+          for (const d of cov.dirs) {
+            const sp = this.projectToScreen(
+              hoveredTile.x + d.dx * 0.44,
+              0.38,
+              hoveredTile.y + d.dy * 0.44,
+              width,
+              height
+            );
+            if (sp.visible) {
+              drawMiniShield(overlayCtx, sp.x, sp.y, d.full);
+            }
+          }
+          const badgePt = this.projectToScreen(hoveredTile.x, 0.12, hoveredTile.y, width, height);
+          if (badgePt.visible) {
+            const txt = cov.bestCover >= 100 ? '🛡 COB TOTAL' : `🛡 COB -${cov.bestCover}%`;
+            const col = cov.bestCover >= 100 ? '#5cecff' : '#ffd43b';
+            overlayCtx.font = 'bold 10px monospace';
+            overlayCtx.textAlign = 'center';
+            const bw = txt.length * 6.5 + 10;
+            overlayCtx.fillStyle = 'rgba(5, 8, 14, 0.9)';
+            overlayCtx.fillRect(badgePt.x - bw / 2, badgePt.y + 8, bw, 15);
+            overlayCtx.strokeStyle = col;
+            overlayCtx.lineWidth = 1;
+            overlayCtx.strokeRect(badgePt.x - bw / 2, badgePt.y + 8, bw, 15);
+            overlayCtx.fillStyle = col;
+            overlayCtx.fillText(txt, badgePt.x, badgePt.y + 19);
+          }
         }
       }
 
