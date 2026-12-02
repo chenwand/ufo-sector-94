@@ -87,7 +87,8 @@ function buildMission(seed, options) {
   const r = UFO_RADIUS[ufoClass];
 
   // ---------- Base terrain ----------
-  const baseTerrain = biome === 'bunker_1962' ? TERRAIN.CONCRETE : TERRAIN.GRASS;
+  const baseTerrain =
+    biome === 'bunker_1962' || biome === 'dam_industrial' ? TERRAIN.CONCRETE : TERRAIN.GRASS;
   const grid = [];
   for (let y = 0; y < MAP_SIZE; y++) {
     const row = [];
@@ -142,7 +143,9 @@ function buildMission(seed, options) {
     R[y][x] !== 2 &&
     grid[y][x].object === OBJECT.NONE &&
     grid[y][x].terrain !== TERRAIN.SKYRANGER &&
-    grid[y][x].terrain !== TERRAIN.UFO_FLOOR;
+    grid[y][x].terrain !== TERRAIN.UFO_FLOOR &&
+    grid[y][x].terrain !== TERRAIN.WATER &&
+    grid[y][x].terrain !== TERRAIN.BRIDGE;
   const putProp = (x, y, object, terrain = null) => {
     if (!propOk(x, y)) return false;
     setTile(x, y, terrain, object);
@@ -172,6 +175,26 @@ function buildMission(seed, options) {
     }
     mark(0, ry - 1, MAP_SIZE - 1, ry + 3, 1);
     mark(rx, 0, rx + 1, MAP_SIZE - 1, 1);
+  } else if (biome === 'dam_industrial') {
+    // Hydroelectric spillway canal cutting across the dam with 2 tactical steel bridges!
+    const canalY = rint(12, 13);
+    const bridgeW = rint(4, 7);
+    const bridgeE = rint(14, 17);
+    for (let x = 0; x < MAP_SIZE; x++) {
+      const isBridge =
+        (x >= bridgeW && x <= bridgeW + 1) || (x >= bridgeE && x <= bridgeE + 1);
+      setTile(x, canalY, isBridge ? TERRAIN.BRIDGE : TERRAIN.WATER, OBJECT.NONE);
+      setTile(x, canalY + 1, isBridge ? TERRAIN.BRIDGE : TERRAIN.WATER, OBJECT.NONE);
+    }
+    // Service road along the south bank connecting LZ to both bridges
+    for (let x = 1; x < MAP_SIZE - 1; x++) {
+      setTile(x, canalY + 2, TERRAIN.ASPHALT, null);
+      roadTiles.push({ x, y: canalY + 2 });
+    }
+    mark(0, canalY, MAP_SIZE - 1, canalY + 1, 2); // Never overwrite canal or bridges!
+    mark(bridgeW - 1, canalY - 1, bridgeW + 2, canalY + 2, 2); // Keep both bridge approaches open!
+    mark(bridgeE - 1, canalY - 1, bridgeE + 2, canalY + 2, 2);
+    mark(0, canalY + 2, MAP_SIZE - 1, canalY + 2, 1);
   } else if (biome === 'bunker_1962') {
     const ry = rint(9, 12);
     for (let x = 1; x < MAP_SIZE - 1; x++) {
@@ -205,9 +228,10 @@ function buildMission(seed, options) {
   let cy = 6;
   {
     let placed = false;
+    const maxTy = biome === 'dam_industrial' ? Math.min(9, 11 - r) : 11;
     for (let i = 0; i < 80 && !placed; i++) {
       const tx = rint(r + 1, MAP_SIZE - 2 - r);
-      const ty = rint(r + 1, 11);
+      const ty = rint(r + 1, Math.max(r + 1, maxTy));
       if (dist(tx, ty, LZ_CENTER.x, LZ_CENTER.y) >= 11 + r * 0.5) {
         cx = tx;
         cy = ty;
@@ -216,7 +240,7 @@ function buildMission(seed, options) {
     }
     if (!placed) {
       cx = Math.min(16, MAP_SIZE - 2 - r);
-      cy = Math.max(6, r + 1);
+      cy = Math.max(r + 1, Math.min(6, maxTy));
     }
   }
   const doorSide = rng() < 0.5 ? 'S' : 'W';
@@ -338,7 +362,7 @@ function buildMission(seed, options) {
     const spot = tryPlace(w, h, 1);
     if (!spot) return null;
     const floor = biome === 'farm_night' ? TERRAIN.WOOD_FLOOR : TERRAIN.CONCRETE;
-    const wall = biome === 'bunker_1962' ? OBJECT.WALL_STONE : OBJECT.WALL_BARN;
+    const wall = biome === 'bunker_1962' || biome === 'dam_industrial' ? OBJECT.WALL_STONE : OBJECT.WALL_BARN;
     const doorBottom = { x: spot.x + rint(1, w - 2), y: spot.y + h - 1 };
     const sideX = rng() < 0.5 ? spot.x : spot.x + w - 1;
     const doorSideTile = { x: sideX, y: spot.y + rint(1, h - 2) };
@@ -462,6 +486,18 @@ function buildMission(seed, options) {
     placeCrateCluster();
     placeLamps(4);
     scatter(40, (t) => (t.terrain === TERRAIN.GRASS && rng() < 0.3 ? (rng() < 0.75 ? OBJECT.TREE : OBJECT.CRATE) : null));
+  } else if (biome === 'dam_industrial') {
+    building = placeBuilding(5, 6, 4, 5);
+    placeCars(2);
+    placeWallLine();
+    placeWallLine();
+    placeCrateCluster();
+    placeCrateCluster();
+    placeCrateCluster();
+    placeLamps(4);
+    scatter(36, (t) =>
+      t.terrain === TERRAIN.CONCRETE && rng() < 0.25 ? (rng() < 0.7 ? OBJECT.CRATE : OBJECT.WALL_STONE) : null
+    );
   } else if (biome === 'bunker_1962') {
     building = placeBuilding(5, 6, 4, 5);
     placeWallLine();
@@ -490,6 +526,7 @@ function buildMission(seed, options) {
   // ---------- 5. Reachability from the landing zone (4-neighbour flood fill) ----------
   const passable = (x, y) => {
     const t = grid[y][x];
+    if (t.terrain === TERRAIN.WATER) return false;
     if (t.object === OBJECT.NONE) return true;
     if (t.object === OBJECT.UFO_DOOR_CLOSED || t.object === OBJECT.RUBBLE) return true;
     const props = OBJECT_PROPS[t.object];
@@ -550,6 +587,7 @@ function buildMission(seed, options) {
   const farFromTaken = (x, y, gap) => taken.every((t) => dist(x, y, t.x, t.y) >= gap);
   const walkableFloor = (x, y) =>
     reach[y][x] &&
+    grid[y][x].terrain !== TERRAIN.WATER &&
     grid[y][x].object === OBJECT.NONE &&
     grid[y][x].terrain !== TERRAIN.SKYRANGER &&
     grid[y][x].fire === 0;
@@ -570,7 +608,7 @@ function buildMission(seed, options) {
       : missionKind === 'final_bunker'
       ? Math.ceil(count * 0.5)
       : Math.ceil(count * 0.4);
-  const insideCount = Math.max(1, Math.min(interior.length, insideTarget, Math.max(1, count - 1)));
+  const insideCount = Math.min(interior.length, insideTarget, Math.max(1, count - 1));
 
   const alienSpawns = [];
   const bunker = missionKind === 'final_bunker';

@@ -145,6 +145,16 @@ function bakeTerrainTile(terrain, variant, visible) {
         if (seam) hex = '#242b36';
         else if (noise > 0.92) hex = '#5a6473';
         else hex = bayer > 0.5 ? '#46505e' : '#3b4452';
+      } else if (terrain === TERRAIN.WATER) {
+        const ripple = (py === 5 || py === 11) && (px + variant * 4) % 7 < 3;
+        if (ripple) hex = '#2c829e';
+        else if (noise > 0.92) hex = '#3ea6c2';
+        else hex = bayer > 0.5 ? '#123e57' : '#0c2c40';
+      } else if (terrain === TERRAIN.BRIDGE) {
+        const edge = Math.abs(px + 0.5 - 16) / 16 + Math.abs(py + 0.5 - 8) / 8;
+        if (edge > 0.85) hex = ((px + py) >> 1) % 2 === 0 ? '#e6b12e' : '#1e242b';
+        else if (py % 3 === 0) hex = '#232b36';
+        else hex = bayer > 0.5 ? '#596778' : '#4a5766';
       }
 
       // Subtle dark night-tint + cool blue shadow shift when dim

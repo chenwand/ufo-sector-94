@@ -39,10 +39,11 @@ import './UfoGame.css';
 
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
-const BIOME_CYCLE = ['farm_night', 'blackout_town', 'bunker_1962'];
+const BIOME_CYCLE = ['farm_night', 'blackout_town', 'dam_industrial', 'bunker_1962'];
 const BIOME_LABELS = {
   farm_night: 'QUEDA DE OVNI — FAZENDA NOTURNA',
   blackout_town: 'OPERAÇÃO NOTURNA — VILA EM BLACKOUT',
+  dam_industrial: 'OPERAÇÃO HIDRELÉTRICA — REPRESA NORTE',
   bunker_1962: 'ASSALTO SUBTERRÂNEO — BUNKER 1962',
 };
 

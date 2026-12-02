@@ -85,6 +85,17 @@ function createTerrainCanvas(terrain, variant) {
           else if (n > 0.93) col = '#5c6673';
           else if (n < 0.06) col = '#323a45';
           else col = b > 0.5 ? '#48525e' : '#3d4652';
+        } else if (terrain === TERRAIN.WATER) {
+          const ripple = (y === 4 || y === 11) && (x + variant * 3) % 6 < 3;
+          if (ripple) col = '#2c829e';
+          else if (n > 0.92) col = '#40a8c4';
+          else col = b > 0.5 ? '#123e57' : '#0d2e42';
+        } else if (terrain === TERRAIN.BRIDGE) {
+          const rail = x === 0 || x === 15;
+          const slat = y % 3 === 0;
+          if (rail) col = y % 4 < 2 ? '#e6b12e' : '#1e242b';
+          else if (slat) col = '#232b36';
+          else col = b > 0.5 ? '#596778' : '#4a5766';
         }
 
         ctx.fillStyle = col;

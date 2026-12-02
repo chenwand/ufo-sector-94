@@ -1,9 +1,10 @@
-import { OBJECT_PROPS, TU_COSTS } from './constants.js';
+import { OBJECT_PROPS, TERRAIN, TU_COSTS } from './constants.js';
 import { inBounds } from './visibility.js';
 
 export function isTileWalkable(grid, units, x, y, ignoreUnitId = null) {
   if (!inBounds(x, y)) return false;
   const tile = grid[y][x];
+  if (tile.terrain === TERRAIN.WATER) return false;
   const props = OBJECT_PROPS[tile.object];
   if (props?.blocksMove) return false;
 

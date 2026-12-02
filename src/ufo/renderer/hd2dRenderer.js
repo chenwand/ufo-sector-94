@@ -925,6 +925,9 @@ export class HD2DRenderer {
       if (biome === 'bunker_1962') {
         this.scene.background.setHex(0x050e0e);
         this.scene.fog.color.setHex(0x061212);
+      } else if (biome === 'dam_industrial') {
+        this.scene.background.setHex(0x060f19);
+        this.scene.fog.color.setHex(0x071320);
       } else if (biome === 'blackout_town') {
         this.scene.background.setHex(0x090c16);
         this.scene.fog.color.setHex(0x0a0f1c);
@@ -967,6 +970,7 @@ export class HD2DRenderer {
             tile.variant,
             visMode
           );
+          this.terrainMeshes[y][x].position.y = tile.terrain === 'water' ? -0.14 : 0;
         }
 
         const key = `${x},${y}`;

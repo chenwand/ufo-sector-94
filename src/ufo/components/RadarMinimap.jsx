@@ -33,6 +33,8 @@ export default function RadarMinimap({ gameRef, selectedIdRef, onPanTo }) {
             else if (t.terrain === TERRAIN.WOOD_FLOOR) col = t.visible ? '#422c1b' : '#21170f';
             else if (t.terrain === TERRAIN.SKYRANGER) col = t.visible ? '#3e4d5e' : '#1f2730';
             else if (t.terrain === TERRAIN.DIRT) col = t.visible ? '#30271e' : '#191410';
+            else if (t.terrain === TERRAIN.WATER) col = t.visible ? '#145a7a' : '#0a2b3d';
+            else if (t.terrain === TERRAIN.BRIDGE) col = t.visible ? '#8f8452' : '#47422a';
             else if (t.terrain === TERRAIN.SCORCH) col = '#1a1719';
 
             ctx.fillStyle = col;

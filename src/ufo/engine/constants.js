@@ -13,6 +13,8 @@ export const TERRAIN = {
   SCORCH: 'scorch',
   ASPHALT: 'asphalt',
   CONCRETE: 'concrete',
+  WATER: 'water',
+  BRIDGE: 'bridge',
 };
 
 export const OBJECT = {
