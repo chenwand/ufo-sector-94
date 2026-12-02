@@ -1,5 +1,5 @@
 import React from 'react';
-import { ART_MANIFEST } from '../renderer/artManifest';
+import { ART_MANIFEST, assetUrl } from '../renderer/artManifest';
 
 export default function MissionModals({
   phase,
@@ -44,7 +44,7 @@ export default function MissionModals({
         alienBanner === 'MOVIMENTO OCULTO...' ? (
           <div className="hidden-movement-card">
             <div className="hm-art-frame">
-              <img src="/ufo-art/hidden_movement.jpg" alt="Movimento Oculto" />
+              <img src={assetUrl('ufo-art/hidden_movement.jpg')} alt="Movimento Oculto" />
               <div className="hm-art-caption">
                 <div className="hm-title">TURNO ALIENÍGENA</div>
                 <div className="hm-sub">MOVIMENTO OCULTO...</div>
@@ -103,8 +103,8 @@ export default function MissionModals({
               <img
                 src={
                   campaignMission?.kind === 'final_bunker' && ART_MANIFEST.covers.bunker
-                    ? '/ufo-art/briefing_bunker.jpg'
-                    : '/ufo-art/briefing_crash.jpg'
+                    ? assetUrl('ufo-art/briefing_bunker.jpg')
+                    : assetUrl('ufo-art/briefing_crash.jpg')
                 }
                 alt="Briefing Tático — Setor 94"
               />

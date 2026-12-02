@@ -63,7 +63,10 @@ export class HD2DRenderer {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const isMobile =
+      typeof window !== 'undefined' && (window.innerWidth <= 820 || 'ontouchstart' in window);
+    this.isMobile = isMobile;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -131,8 +134,9 @@ export class HD2DRenderer {
     this.moonLight.position.set(6, 22, 24);
     this.moonLight.target.position.set(11, 0, 11);
     this.moonLight.castShadow = true;
-    this.moonLight.shadow.mapSize.width = 2048;
-    this.moonLight.shadow.mapSize.height = 2048;
+    const shadowRes = this.isMobile ? 1024 : 2048;
+    this.moonLight.shadow.mapSize.width = shadowRes;
+    this.moonLight.shadow.mapSize.height = shadowRes;
     this.moonLight.shadow.camera.near = 2;
     this.moonLight.shadow.camera.far = 65;
     const d = 17;

@@ -11,7 +11,7 @@ import {
 import { WEAPONS } from '../engine/constants';
 import InterceptionModal from './InterceptionModal';
 import Icon from './Icon';
-import { ART_MANIFEST } from '../renderer/artManifest';
+import { ART_MANIFEST, assetUrl } from '../renderer/artManifest';
 import { sfx } from '../audio/sfx';
 import './HQScreen.css';
 import './UiKit.css';
@@ -21,7 +21,7 @@ function OfficerAvatar({ officer }) {
     return (
       <img
         className="off-portrait"
-        src={`/ufo-art/officer_${officer.id}.jpg`}
+        src={assetUrl(`ufo-art/officer_${officer.id}.jpg`)}
         alt={officer.name}
         style={{ borderColor: officer.color }}
       />
@@ -543,7 +543,7 @@ export default function HQScreen({
                 {ART_MANIFEST.covers.hangar && (
                   <img
                     className="hangar-hero-img"
-                    src="/ufo-art/hangar_aguia.jpg"
+                    src={assetUrl('ufo-art/hangar_aguia.jpg')}
                     alt="Hangar do Interceptador Águia-1"
                   />
                 )}
@@ -661,7 +661,7 @@ export default function HQScreen({
                       <div key={s.id} className={`roster-card ${s.status} ${s.activeInSquad ? 'in-squad' : ''}`}>
                         <img
                           className="roster-portrait"
-                          src={`/ufo-art/${s.portraitId || 'sol_1'}.jpg`}
+                          src={assetUrl(`ufo-art/${s.portraitId || 'sol_1'}.jpg`)}
                           alt={s.name}
                         />
                         <div className="roster-info">

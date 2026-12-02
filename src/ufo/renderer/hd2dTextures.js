@@ -1,7 +1,7 @@
 // UFO: SECTOR 94 — HD-2D Pixel-Art Textures & 3D Materials (NearestFilter Crisp Pixels)
 import * as THREE from 'three';
 import { TERRAIN, OBJECT } from '../engine/constants.js';
-import { ART_MANIFEST } from './artManifest.js';
+import { ART_MANIFEST, assetUrl } from './artManifest.js';
 
 const BAYER4 = [
   [0, 8, 2, 10],
@@ -394,7 +394,7 @@ export class HD2DMaterialLibrary {
     const cacheKey = `${spriteKey}_${pose}`;
     if (!this.unitTextures.has(cacheKey)) {
       const file = pose === 'idle' ? `${spriteKey}.png` : `${spriteKey}_${pose}.png`;
-      const tex = this.textureLoader.load(`/ufo-art/sprites/${file}`);
+      const tex = this.textureLoader.load(assetUrl(`ufo-art/sprites/${file}`));
       tex.magFilter = THREE.NearestFilter;
       tex.minFilter = THREE.NearestFilter;
       tex.generateMipmaps = false;
@@ -449,7 +449,7 @@ export class HD2DMaterialLibrary {
     if (!ART_MANIFEST.props[objType]) return null;
     const key = `prop_${objType}_${visible ? 1 : 0}`;
     if (!this.propSpriteMats.has(key)) {
-      const tex = this.textureLoader.load(`/ufo-art/sprites/prop_${objType}.png`);
+      const tex = this.textureLoader.load(assetUrl(`ufo-art/sprites/prop_${objType}.png`));
       tex.magFilter = THREE.NearestFilter;
       tex.minFilter = THREE.NearestFilter;
       tex.generateMipmaps = false;
@@ -477,7 +477,7 @@ export class HD2DMaterialLibrary {
   getDropshipSpriteMaterial() {
     if (!ART_MANIFEST.falcao1) return null;
     if (!this.dropshipSpriteMat) {
-      const tex = this.textureLoader.load('/ufo-art/sprites/falcao1.png');
+      const tex = this.textureLoader.load(assetUrl('ufo-art/sprites/falcao1.png'));
       tex.magFilter = THREE.NearestFilter;
       tex.minFilter = THREE.NearestFilter;
       tex.generateMipmaps = false;

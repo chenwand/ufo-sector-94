@@ -95,6 +95,7 @@ export default function UfoGame({
   const viewModeRef = useRef('hd2d');
   const busyRef = useRef(false);
   const dragRef = useRef({ active: false, moved: false, lastX: 0, lastY: 0, button: 0 });
+  const touchRef = useRef({ mode: 'none', moved: false, startX: 0, startY: 0, lastX: 0, lastY: 0, pinchDist: 0 });
   const keysRef = useRef(new Set());
   const fxRef = useRef({
     movingUnit: null,
@@ -1240,6 +1241,95 @@ export default function UfoGame({
     }
   };
 
+  // Mobile Touch Controls: 1-finger pan, 2-finger pinch zoom, and 2-tap confirm (preview -> confirm)!
+  const onTouchStart = (e) => {
+    if (e.touches.length === 1) {
+      const t = e.touches[0];
+      touchRef.current = {
+        mode: 'pan',
+        moved: false,
+        startX: t.clientX,
+        startY: t.clientY,
+        lastX: t.clientX,
+        lastY: t.clientY,
+        pinchDist: 0,
+      };
+    } else if (e.touches.length === 2) {
+      const [a, b] = [e.touches[0], e.touches[1]];
+      touchRef.current = {
+        mode: 'pinch',
+        moved: true,
+        startX: 0,
+        startY: 0,
+        lastX: 0,
+        lastY: 0,
+        pinchDist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+      };
+    }
+  };
+
+  const onTouchMove = (e) => {
+    if (touchRef.current.mode === 'pinch' && e.touches.length === 2) {
+      const [a, b] = [e.touches[0], e.touches[1]];
+      const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      if (touchRef.current.pinchDist > 10 && dist > 10) {
+        const ratio = touchRef.current.pinchDist / dist;
+        if (viewModeRef.current === 'hd2d' && hd2dRef.current) {
+          hd2dRef.current.zoomBy(Math.max(0.85, Math.min(1.18, ratio)));
+        } else {
+          cameraRef.current.zoom = Math.max(0.7, Math.min(1.85, cameraRef.current.zoom / ratio));
+        }
+      }
+      touchRef.current.pinchDist = dist;
+      return;
+    }
+
+    if (touchRef.current.mode === 'pan' && e.touches.length === 1) {
+      const t = e.touches[0];
+      const dx = t.clientX - touchRef.current.lastX;
+      const dy = t.clientY - touchRef.current.lastY;
+      if (Math.hypot(t.clientX - touchRef.current.startX, t.clientY - touchRef.current.startY) > 10) {
+        touchRef.current.moved = true;
+      }
+      if (touchRef.current.moved) {
+        if (viewModeRef.current === 'hd2d' && hd2dRef.current) {
+          hd2dRef.current.panScreen(dx, dy);
+        } else {
+          cameraRef.current.x += dx / cameraRef.current.zoom;
+          cameraRef.current.y += dy / cameraRef.current.zoom;
+        }
+      }
+      touchRef.current.lastX = t.clientX;
+      touchRef.current.lastY = t.clientY;
+    }
+  };
+
+  const onTouchEnd = (e) => {
+    if (touchRef.current.mode === 'pan' && !touchRef.current.moved && e.changedTouches.length > 0) {
+      const t = e.changedTouches[0];
+      const tile = getCanvasTile({ clientX: t.clientX, clientY: t.clientY });
+      if (tile && inBounds(tile.x, tile.y)) {
+        const g = gameRef.current;
+        // Selecting a friendly soldier works immediately on 1st tap
+        const tappedSoldier =
+          actionModeRef.current === 'move' &&
+          g?.units.find((u) => u.team === 'xcom' && u.alive && u.x === tile.x && u.y === tile.y);
+        const prev = hoveredTileRef.current;
+        if (tappedSoldier || (prev && prev.x === tile.x && prev.y === tile.y)) {
+          handleTileClick(tile.x, tile.y);
+          hoveredTileRef.current = null;
+        } else {
+          hoveredTileRef.current = tile;
+          updateHoverPreview(tile);
+          sfx.playUiClick();
+        }
+      }
+    }
+    if (e.touches.length === 0) {
+      touchRef.current.mode = 'none';
+    }
+  };
+
   const toggleMute = () => {
     if (onSharedToggleMute) {
       onSharedToggleMute();
@@ -1325,6 +1415,9 @@ export default function UfoGame({
                 hoveredTileRef.current = null;
               }}
               onWheel={onWheel}
+              onTouchStart={onTouchStart}
+              onTouchMove={onTouchMove}
+              onTouchEnd={onTouchEnd}
               onContextMenu={(e) => e.preventDefault()}
             />
             <canvas ref={overlayCanvasRef} className="ufo-overlay-canvas" />
@@ -1343,6 +1436,9 @@ export default function UfoGame({
               hoveredTileRef.current = null;
             }}
             onWheel={onWheel}
+            onTouchStart={onTouchStart}
+            onTouchMove={onTouchMove}
+            onTouchEnd={onTouchEnd}
             onContextMenu={(e) => e.preventDefault()}
           />
         )}

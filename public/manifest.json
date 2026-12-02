@@ -1,0 +1,17 @@
+{
+  "name": "UFO: Sector 94",
+  "short_name": "Sector 94",
+  "description": "1994 X-COM-inspired 2.5D HD-2D tactical strategy game — Divisão S-94.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#070b11",
+  "theme_color": "#0b141f",
+  "icons": [
+    {
+      "src": "./ufo-art/sprites/falcao1.png",
+      "sizes": "128x128",
+      "type": "image/png"
+    }
+  ]
+}

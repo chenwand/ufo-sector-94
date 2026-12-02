@@ -1,5 +1,11 @@
-// UFO: SECTOR 94 — Art Asset Manifest (flip to true as each bespoke HD-2D sprite / portrait is generated & verified)
-// Prevents 404 noise in browser console while allowing instant drop-in swaps across 2.5D, 2D, HQ & Menus.
+// UFO: SECTOR 94 — Art Asset Manifest & Base-Path URL Helper
+// Prevents 404 noise in browser console and ensures assets work on both localhost and GitHub Pages subpaths.
+
+export function assetUrl(relPath) {
+  const base =
+    (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.BASE_URL) || '/';
+  return `${base}${relPath.replace(/^\/+/, '')}`;
+}
 
 export const ART_MANIFEST = {
   falcao1: true, // /ufo-art/sprites/falcao1.png

@@ -7,7 +7,7 @@ import {
   GRENADE_SPEC,
 } from '../engine/constants.js';
 import { pixelAtlas } from './pixelAtlas.js';
-import { ART_MANIFEST } from './artManifest.js';
+import { ART_MANIFEST, assetUrl } from './artManifest.js';
 import { getTileCoverInfo } from '../engine/visibility.js';
 
 // Preload crisp 64x64 transparent PNG character sprites (all 5 animation poses!) for 2D mode too
@@ -19,18 +19,18 @@ if (typeof Image !== 'undefined') {
     for (const pose of ['idle', 'walk1', 'walk2', 'kneel', 'shoot']) {
       const img = new Image();
       const file = pose === 'idle' ? `${key}.png` : `${key}_${pose}.png`;
-      img.src = `/ufo-art/sprites/${file}`;
+      img.src = assetUrl(`ufo-art/sprites/${file}`);
       hdSpriteCache[`${key}_${pose}`] = img;
     }
   }
   if (ART_MANIFEST.falcao1) {
     falcaoSpriteImg = new Image();
-    falcaoSpriteImg.src = '/ufo-art/sprites/falcao1.png';
+    falcaoSpriteImg.src = assetUrl('ufo-art/sprites/falcao1.png');
   }
   for (const [propKey, enabled] of Object.entries(ART_MANIFEST.props)) {
     if (enabled) {
       const img = new Image();
-      img.src = `/ufo-art/sprites/prop_${propKey}.png`;
+      img.src = assetUrl(`ufo-art/sprites/prop_${propKey}.png`);
       propSpriteCache[propKey] = img;
     }
   }
