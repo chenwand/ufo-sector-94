@@ -326,6 +326,10 @@ public static class HD2DSpriteBaker
 
 Add-Type -TypeDefinition $csharp -ReferencedAssemblies System.Drawing
 
+if ($Names.Count -eq 1 -and $Names[0] -match ",") {
+    $Names = $Names[0].Split(",") | ForEach-Object { $_.Trim() }
+}
+
 if ($Mode -eq "single") {
     $parent = Split-Path -Parent $OutputPath
     if ($parent) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
