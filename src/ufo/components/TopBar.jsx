@@ -2,6 +2,9 @@ import React from 'react';
 
 export default function TopBar({
   hud,
+  missionSubtitle,
+  isCampaignMode,
+  onReturnToHQ,
   viewMode,
   onToggleViewMode,
   crtEnabled,
@@ -17,12 +20,13 @@ export default function TopBar({
   onCenterOn,
   onSwitchGame,
 }) {
+  const squadTotal = hud?.xcom?.length ?? 4;
   return (
     <header className="ufo-topbar">
       <div className="ufo-brand">
-        <span className="ufo-badge">X-COM // 1994</span>
+        <span className="ufo-badge">{isCampaignMode ? 'DIVISÃO S-94 // 1994' : 'X-COM // 1994'}</span>
         <h1>UFO: SECTOR 94</h1>
-        <span className="ufo-loc">QUEDA DE OVNI — FAZENDA NOTURNA</span>
+        <span className="ufo-loc">{missionSubtitle || 'QUEDA DE OVNI — FAZENDA NOTURNA'}</span>
       </div>
 
       <div className="ufo-top-stats">
@@ -32,7 +36,9 @@ export default function TopBar({
         </div>
         <div className="stat-chip">
           <span className="lbl">ESQUADRÃO</span>
-          <span className="val green">{hud?.aliveXcom ?? 4}/4</span>
+          <span className="val green">
+            {hud?.aliveXcom ?? squadTotal}/{squadTotal}
+          </span>
         </div>
         <div className="stat-chip">
           <span className="lbl">HOSTIS</span>
@@ -92,9 +98,20 @@ export default function TopBar({
         <button className="mini-btn" onClick={onToggleHelp}>
           ❓
         </button>
-        <button className="mini-btn" onClick={onNewMission} title="Gerar novo mapa">
-          🔄
-        </button>
+        {!isCampaignMode && (
+          <button className="mini-btn" onClick={onNewMission} title="Gerar novo mapa">
+            🔄
+          </button>
+        )}
+        {onReturnToHQ && (
+          <button
+            className="mini-btn"
+            onClick={onReturnToHQ}
+            title={isCampaignMode ? 'Abortar e retornar ao QG Divisão S-94' : 'Voltar ao Menu Principal'}
+          >
+            {isCampaignMode ? '⬅ QG S-94' : '⬅ MENU'}
+          </button>
+        )}
         {onSwitchGame && (
           <button className="mini-btn switch-btn" onClick={onSwitchGame}>
             🚀 ASTRO

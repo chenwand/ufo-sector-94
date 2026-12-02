@@ -8,7 +8,34 @@ export default function MissionModals({
   onCloseHelp,
   onStartMission,
   onNewMission,
+  campaignMission,
+  onMissionComplete,
+  onReturnToHQ,
 }) {
+  const isCampaign = Boolean(campaignMission);
+  const squadTotal = hud?.xcom?.length ?? 4;
+  const alienTotal = hud?.stats?.totalAliens ?? campaignMission?.alienCount ?? 6;
+
+  const briefingTag = !isCampaign
+    ? 'INTERCEPTAÇÃO CONFIRMADA // SETOR 94'
+    : campaignMission.kind === 'final_bunker'
+    ? 'OPERAÇÃO FINAL // BUNKER 1962'
+    : campaignMission.kind === 'landed_ufo'
+    ? 'OVNI POUSADO INTACTO // +50% SAQUE'
+    : 'QUEDA CONFIRMADA // FALCÃO-1';
+
+  const briefingTitle = !isCampaign
+    ? 'OPERAÇÃO: FAZENDA NOTURNA'
+    : campaignMission.label.toUpperCase();
+
+  const briefingDesc = !isCampaign
+    ? 'Nosso radar abateu um OVNI Batedor sobre uma zona rural à noite. O transporte Falcão-1 pousou no quadrante Sudoeste com 4 agentes.'
+    : campaignMission.kind === 'final_bunker'
+    ? 'A câmara externa do Bunker de 1962 foi localizada! A guarda de elite alienígena protege o núcleo do Sinal. Neutralize todas as ameaças para silenciar o Monólito de uma vez por todas!'
+    : campaignMission.kind === 'landed_ufo'
+    ? 'A nave hostil pousou intacta sem brechas no casco. A tripulação completa está em alerta, mas a recuperação de Isótopo-115 e Ligas rende +50% de saque!'
+    : 'O interceptador Águia-1 derrubou o alvo no Setor 94! O casco sofreu brecha na queda e alguns alienígenas estão feridos. Assegure os destroços!';
+
   return (
     <>
       {/* Classic 1994 HIDDEN MOVEMENT Screen / Alert Banner */}
@@ -73,17 +100,19 @@ export default function MissionModals({
           <div className="ufo-modal">
             <div className="briefing-hero">
               <img src="/ufo-art/briefing_crash.jpg" alt="Queda de OVNI na Fazenda" />
-              <div className="briefing-hero-tag">INTERCEPTAÇÃO CONFIRMADA // SETOR 94</div>
+              <div className="briefing-hero-tag">{briefingTag}</div>
             </div>
-            <h2>OPERAÇÃO: FAZENDA NOTURNA</h2>
-            <p>
-              Nosso radar abateu um <strong>OVNI Batedor</strong> sobre uma zona rural à noite. O transporte{' '}
-              <em>Skyranger-1</em> pousou no quadrante Sudoeste com 4 agentes X-COM.
-            </p>
+            <h2>{briefingTitle}</h2>
+            <p>{briefingDesc}</p>
             <div className="briefing-grid">
               <div>
                 <strong>🎯 OBJETIVO</strong>
-                <span>Avançar pela fazenda, invadir o OVNI caído e neutralizar os 6 Sectoids.</span>
+                <span>
+                  Avançar pela zona de pouso, invadir a nave hostil e neutralizar os {alienTotal} hostis.
+                  {campaignMission?.accuracyBonus > 0
+                    ? ` (Bônus de Autópsia: +${campaignMission.accuracyBonus}% mira!)`
+                    : ''}
+                </span>
               </div>
               <div>
                 <strong>⚡ REGRAS CLÁSSICAS 1994</strong>
@@ -111,12 +140,14 @@ export default function MissionModals({
       {(phase === 'victory' || phase === 'defeat') && hud && (
         <div className="ufo-modal-backdrop">
           <div className={`ufo-modal ${phase}`}>
-            <div className="modal-tag">RELATÓRIO DA MISSÃO — X-COM HQ</div>
+            <div className="modal-tag">
+              {isCampaign ? 'RELATÓRIO DE OPERAÇÃO — DIVISÃO S-94' : 'RELATÓRIO DA MISSÃO — X-COM HQ'}
+            </div>
             <h2>{phase === 'victory' ? '🏆 MISSÃO CUMPRIDA!' : '💀 ESQUADRÃO PERDIDO'}</h2>
             <p>
               {phase === 'victory'
-                ? 'O OVNI foi assegurado e toda tecnologia alienígena está pronta para pesquisa na base!'
-                : 'A força alienígena dominou o local da queda. O Conselho exige nova incursão.'}
+                ? 'O OVNI foi assegurado! Isótopo-115, Ligas Alienígenas e dados táticos prontos para o QG.'
+                : 'A força alienígena dominou o local. O Conselho registra o recuo e o Sinal se intensifica.'}
             </p>
             <div className="debrief-stats">
               <div>
@@ -131,7 +162,9 @@ export default function MissionModals({
               </div>
               <div>
                 <span>Soldados Sobreviventes</span>
-                <strong>{hud.aliveXcom} / 4</strong>
+                <strong>
+                  {hud.aliveXcom} / {squadTotal}
+                </strong>
               </div>
               <div>
                 <span>Precisão X-COM</span>
@@ -150,9 +183,22 @@ export default function MissionModals({
                 <strong>{hud.stats.objectsDestroyed}</strong>
               </div>
             </div>
-            <button className="retro-btn launch-btn" onClick={onNewMission}>
-              🔄 JOGAR NOVA MISSÃO
-            </button>
+            {isCampaign && onMissionComplete ? (
+              <button className="retro-btn launch-btn" onClick={onMissionComplete}>
+                ↩ RETORNAR AO QG DIVISÃO S-94
+              </button>
+            ) : (
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button className="retro-btn launch-btn" style={{ flex: 1 }} onClick={onNewMission}>
+                  🔄 JOGAR NOVA MISSÃO
+                </button>
+                {onReturnToHQ && (
+                  <button className="retro-btn" onClick={onReturnToHQ}>
+                    📋 VOLTAR AO MENU
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -59,7 +59,17 @@ function advanceRoundToXcom(gameState) {
   return processEnvironmentTick(gameState.grid, gameState.units, gameState.stats);
 }
 
-export default function UfoGame({ onSwitchGame }) {
+export default function UfoGame({
+  onSwitchGame,
+  campaignMission = null,
+  campaignSquad = null,
+  onMissionComplete = null,
+  onReturnToHQ = null,
+  sharedMusicEnabled = null,
+  onSharedToggleMusic = null,
+  sharedMuted = null,
+  onSharedToggleMute = null,
+}) {
   const canvasRef = useRef(null);
   const webglCanvasRef = useRef(null);
   const overlayCanvasRef = useRef(null);
@@ -94,20 +104,24 @@ export default function UfoGame({ onSwitchGame }) {
   const [phase, setPhase] = useState('briefing'); // 'briefing' | 'player' | 'alien' | 'victory' | 'defeat'
   const [alienBanner, setAlienBanner] = useState('');
   const [logs, setLogs] = useState([]);
-  const [muted, setMuted] = useState(false);
-  const [musicEnabled, setMusicEnabled] = useState(true);
+  const [localMuted, setLocalMuted] = useState(false);
+  const [localMusicEnabled, setLocalMusicEnabled] = useState(true);
+  const muted = sharedMuted !== null ? sharedMuted : localMuted;
+  const musicEnabled = sharedMusicEnabled !== null ? sharedMusicEnabled : localMusicEnabled;
   const [radarVisible, setRadarVisible] = useState(true);
   const [viewMode, setViewModeState] = useState('hd2d'); // 'hd2d' | '2d'
   const [crtEnabled, setCrtEnabled] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
 
-  // Stop ambient Dark-Synth & night farm ambience cleanly if user switches or unmounts
+  // Stop night farm ambience cleanly on unmount (stop music too if standalone)
   useEffect(
     () => () => {
-      music.stop();
       sfx.stopAmbience();
+      if (sharedMusicEnabled === null) {
+        music.stop();
+      }
     },
-    []
+    [sharedMusicEnabled]
   );
 
   const toggleViewMode = useCallback(() => {
@@ -209,7 +223,14 @@ export default function UfoGame({ onSwitchGame }) {
 
   const initNewMission = useCallback(
     (skipBriefing = false) => {
-      const mission = generateCrashSiteMission(Date.now());
+      const seed = campaignMission?.seed || Date.now();
+      const mission = generateCrashSiteMission(seed, {
+        customSquad: campaignSquad,
+        missionKind: campaignMission?.kind || 'crash_site',
+        alienCount: campaignMission?.alienCount || 6,
+        accuracyBonus: campaignMission?.accuracyBonus || 0,
+        fromInterception: campaignMission?.kind === 'crash_site',
+      });
       recomputeVisibility(mission.grid, mission.units);
       gameRef.current = mission;
       fxRef.current = {
@@ -230,7 +251,9 @@ export default function UfoGame({ onSwitchGame }) {
       setLogs([
         {
           id: 'init_1',
-          text: 'SKYRANGER POUSOU. Queda de OVNI confirmada a Nordeste. Elimine todas as ameaças.',
+          text: campaignMission
+            ? `FALCÃO-1 POUSOU — ${campaignMission.label.toUpperCase()}. Elimine todos os hostis.`
+            : 'FALCÃO-1 POUSOU. Queda de OVNI confirmada a Nordeste. Elimine todas as ameaças.',
           type: 'system',
         },
         {
@@ -244,7 +267,7 @@ export default function UfoGame({ onSwitchGame }) {
       setPhase(skipBriefing ? 'player' : 'briefing');
       syncHud();
     },
-    [centerCameraOn, setActionMode, syncHud]
+    [campaignMission, campaignSquad, centerCameraOn, setActionMode, syncHud]
   );
 
   useEffect(() => {
@@ -1201,16 +1224,42 @@ export default function UfoGame({ onSwitchGame }) {
   };
 
   const toggleMute = () => {
-    const next = !muted;
+    if (onSharedToggleMute) {
+      onSharedToggleMute();
+      return;
+    }
+    const next = !localMuted;
     sfx.setMuted(next);
-    setMuted(next);
+    setLocalMuted(next);
   };
 
   const toggleMusic = () => {
-    const next = !musicEnabled;
-    setMusicEnabled(next);
+    if (onSharedToggleMusic) {
+      onSharedToggleMusic();
+      return;
+    }
+    const next = !localMusicEnabled;
+    setLocalMusicEnabled(next);
     music.setEnabled(next);
     sfx.playUiClick();
+  };
+
+  const handleFinishCampaignMission = () => {
+    const g = gameRef.current;
+    if (!g || !onMissionComplete) return;
+    sfx.stopAmbience();
+    onMissionComplete({
+      victory: phase === 'victory',
+      soldiers: g.units
+        .filter((u) => u.team === 'xcom')
+        .map((u) => ({
+          id: u.id,
+          alive: u.alive,
+          hp: u.hp,
+          kills: u.kills || 0,
+        })),
+      stats: { ...g.stats },
+    });
   };
 
   const sel = hud?.selected;
@@ -1220,6 +1269,9 @@ export default function UfoGame({ onSwitchGame }) {
     <div className="ufo-shell" ref={containerRef}>
       <TopBar
         hud={hud}
+        missionSubtitle={campaignMission?.label?.toUpperCase()}
+        isCampaignMode={Boolean(campaignMission)}
+        onReturnToHQ={onReturnToHQ}
         viewMode={viewMode}
         onToggleViewMode={toggleViewMode}
         crtEnabled={crtEnabled}
@@ -1354,6 +1406,9 @@ export default function UfoGame({ onSwitchGame }) {
             setPhase('player');
           }}
           onNewMission={() => initNewMission(true)}
+          campaignMission={campaignMission}
+          onMissionComplete={onMissionComplete ? handleFinishCampaignMission : null}
+          onReturnToHQ={onReturnToHQ}
         />
       </div>
 

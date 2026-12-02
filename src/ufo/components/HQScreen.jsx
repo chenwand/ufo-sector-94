@@ -1,0 +1,751 @@
+import React, { useState } from 'react';
+import {
+  OFFICERS,
+  SECTOR_ZONES,
+  UFO_TYPES,
+  AIR_WEAPONS,
+  RESEARCH_ITEMS,
+  CRAFTABLES,
+  DILEMMAS,
+} from '../campaign/campaignData';
+import { WEAPONS } from '../engine/constants';
+import InterceptionModal from './InterceptionModal';
+import { sfx } from '../audio/sfx';
+import './HQScreen.css';
+
+const ACT_TITLES = {
+  1: 'ATO I — A FARSA DA QUEDA',
+  2: 'ATO II — COLHEITA SILENCIOSA',
+  3: 'ATO III — O SINAL ENTERRADO',
+};
+
+const ENDINGS = {
+  truth: {
+    tag: 'FINAL A // VERDADE REVELADA',
+    title: '🏆 O SINAL FOI SILENCIADO — E O MUNDO DESPERTOU',
+    text: 'O Monólito sob o Bunker de 1962 foi destruído antes de completar a transmissão. Contra as ordens do Conselho, a Dra. Helena Vasconcelos vazou os arquivos da Guerra Fria e as autópsias dos Grays para a imprensa global. A humanidade sabe que não está sozinha — e agora vai se preparar às claras.',
+    accent: '#5cff9d',
+  },
+  silence: {
+    tag: 'FINAL B // PROTOCOLO SILÊNCIO',
+    title: '🕶️ QUARENTENA CONTIDA — O SEGREDO PERMANECE',
+    text: 'O Monólito do Setor 94 foi neutralizado. Sob as diretrizes do Diretor Mercer, a mídia recebeu o laudo de "acidente químico industrial". A Divisão S-94 se torna uma organização permanente nas sombras, equipada com armas de plasma e pronta para a próxima onda.',
+    accent: '#ffd43b',
+  },
+  defeat_signal: {
+    tag: 'FINAL C // QUARENTENA ROMPIDA',
+    title: '📡 O SINAL ALCANÇOU O ESPAÇO PROFUNDO',
+    text: 'O Medidor do Sinal atingiu 100%. Um feixe esmeralda rasgou o céu noturno do Setor 94 — minutos depois, dezenas de novos ecos surgiram nos radares globais. A invasão silenciosa acabou; começou a guerra aberta.',
+    accent: '#ff595e',
+  },
+  defeat_squad: {
+    tag: 'FINAL C // DIVISÃO S-94 ANIQULADA',
+    title: '💀 ESQUADRÃO PERDIDO SEM RECURSOS',
+    text: 'Sem agentes ativos nem verba para novas equipes, a base do Setor 94 foi evacuada às pressas enquanto os OVNIs tomavam o vale.',
+    accent: '#ff595e',
+  },
+};
+
+export default function HQScreen({
+  campaign,
+  onAdvanceRadar,
+  onInterceptionComplete,
+  onLaunchMission,
+  onSelectResearch,
+  onMarkDossierRead,
+  onCraftItem,
+  onEquipSoldier,
+  onToggleSoldierActive,
+  onRecruit,
+  onResolveDilemma,
+  onResetCampaign,
+  onQuickSkirmish,
+  onSwitchGame,
+  musicEnabled,
+  onToggleMusic,
+  muted,
+  onToggleMute,
+}) {
+  const [tab, setTab] = useState('radar'); // 'radar' | 'research' | 'hangar' | 'barracks'
+  const [interceptContact, setInterceptContact] = useState(null);
+  const [openDossierId, setOpenDossierId] = useState(null);
+
+  const readySquad = campaign.roster.filter((s) => s.activeInSquad && s.status === 'ready');
+  const pendingDilemma = campaign.pendingDilemmaId
+    ? DILEMMAS.find((d) => d.id === campaign.pendingDilemmaId)
+    : null;
+  const unreadCount = campaign.research.unreadDossiers?.length || 0;
+
+  const w1 = AIR_WEAPONS[campaign.interceptor.primaryWeapon] || AIR_WEAPONS.stingray;
+  const w2 = AIR_WEAPONS[campaign.interceptor.secondaryWeapon] || AIR_WEAPONS.cannon20;
+  const activeResearchSpec = RESEARCH_ITEMS.find((r) => r.id === campaign.research.activeId);
+
+  return (
+    <div className="hq-shell">
+      {/* TOP STRATEGIC COMMAND BAR */}
+      <header className="hq-topbar">
+        <div className="hq-brand">
+          <span className="ufo-badge">DIVISÃO S-94 // 1994</span>
+          <h1>UFO: SECTOR 94</h1>
+          <span className="hq-act">{ACT_TITLES[campaign.act] || ACT_TITLES[1]}</span>
+        </div>
+
+        <div className="hq-resources">
+          <div className="res-chip">
+            <span className="lbl">DIA</span>
+            <strong className="amber">{campaign.day}</strong>
+          </div>
+          <div className="res-chip signal-chip" title="Se o Medidor do Sinal chegar a 100%, a quarentena rompe!">
+            <span className="lbl">SINAL</span>
+            <div className="signal-mini-bar">
+              <div
+                className={`signal-fill ${campaign.signalMeter >= 70 ? 'danger' : ''}`}
+                style={{ width: `${campaign.signalMeter}%` }}
+              />
+            </div>
+            <strong className={campaign.signalMeter >= 70 ? 'red' : 'green'}>
+              {campaign.signalMeter}%
+            </strong>
+          </div>
+          <div className="res-chip" title="Isótopo-115 (energia alienígena)">
+            <span className="lbl">⚡ ISO-115</span>
+            <strong className="green">{campaign.resources.isotope}</strong>
+          </div>
+          <div className="res-chip" title="Ligas Alienígenas">
+            <span className="lbl">🔩 LIGAS</span>
+            <strong className="cyan">{campaign.resources.alloys}</strong>
+          </div>
+          <div className="res-chip" title="Verba de Operação">
+            <span className="lbl">💵 VERBA</span>
+            <strong className="amber">${campaign.resources.funds}</strong>
+          </div>
+        </div>
+
+        <div className="hq-top-actions">
+          <button
+            className={`mini-btn ${musicEnabled ? 'active-chip' : ''}`}
+            onClick={onToggleMusic}
+          >
+            {musicEnabled ? '🎵 TRILHA' : '🔇 TRILHA'}
+          </button>
+          <button className="mini-btn" onClick={onToggleMute}>
+            {muted ? '🔇 SFX' : '🔊 SFX'}
+          </button>
+          <button className="mini-btn" onClick={onQuickSkirmish} title="Pular para uma batalha avulsa rápida">
+            ⚔️ AVULSA
+          </button>
+          <button className="mini-btn" onClick={onResetCampaign} title="Voltar ao menu / Nova Campanha">
+            📋 MENU
+          </button>
+          {onSwitchGame && (
+            <button className="mini-btn switch-btn" onClick={onSwitchGame}>
+              🚀 ASTRO
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* 4 CLASSIC STRATEGIC HQ TABS */}
+      <nav className="hq-nav">
+        <button
+          className={`hq-tab ${tab === 'radar' ? 'active' : ''}`}
+          onClick={() => {
+            sfx.playUiClick();
+            setTab('radar');
+          }}
+        >
+          📡 RADAR DO SETOR 94 ({campaign.contacts.length})
+        </button>
+        <button
+          className={`hq-tab ${tab === 'research' ? 'active' : ''}`}
+          onClick={() => {
+            sfx.playUiClick();
+            setTab('research');
+          }}
+        >
+          🔬 LABORATÓRIO &amp; DOSSIÊS {unreadCount > 0 ? `(${unreadCount} NOVO!)` : ''}
+        </button>
+        <button
+          className={`hq-tab ${tab === 'hangar' ? 'active' : ''}`}
+          onClick={() => {
+            sfx.playUiClick();
+            setTab('hangar');
+          }}
+        >
+          🔧 OFICINA &amp; HANGAR ({campaign.interceptor.name})
+        </button>
+        <button
+          className={`hq-tab ${tab === 'barracks' ? 'active' : ''}`}
+          onClick={() => {
+            sfx.playUiClick();
+            setTab('barracks');
+          }}
+        >
+          🪖 QUARTEL &amp; MEMORIAL ({readySquad.length}/4 PRONTOS)
+        </button>
+      </nav>
+
+      {/* MAIN HQ CONTENT AREA */}
+      <main className="hq-main">
+        {/* TAB 1: REGIONAL RADAR & OPERATIONS */}
+        {tab === 'radar' && (
+          <div className="hq-grid-2">
+            <section className="hq-card radar-map-card">
+              <div className="card-hdr">
+                <span>MAPA AÉREO &amp; QUARENTENA — VALE DO SETOR 94</span>
+                <span className="tag-green">
+                  {campaign.difficulty === 'classic' ? 'MODO CLÁSSICO 1994' : 'MODO TÁTICO'}
+                </span>
+              </div>
+
+              <div className="sector-map">
+                <div className="sector-sweep" />
+                <div className="sector-base-pin" style={{ left: '16%', top: '82%' }}>
+                  <span>★ BASE S-94</span>
+                </div>
+
+                {SECTOR_ZONES.map((z) => (
+                  <div key={z.id} className="sector-zone-label" style={{ left: `${z.x}%`, top: `${z.y}%` }}>
+                    {z.name}
+                  </div>
+                ))}
+
+                {campaign.contacts.map((ct) => (
+                  <button
+                    key={ct.id}
+                    className={`sector-blip ${ct.kind}`}
+                    style={{ left: `${ct.x}%`, top: `${ct.y}%` }}
+                    title={ct.label}
+                    onClick={() => {
+                      sfx.playUiClick();
+                      if (ct.kind === 'aerial_ufo') {
+                        if (campaign.interceptor.repairCycles === 0) setInterceptContact(ct);
+                      } else if (readySquad.length > 0) {
+                        onLaunchMission(ct);
+                      }
+                    }}
+                  >
+                    <span className="blip-icon">
+                      {ct.kind === 'aerial_ufo'
+                        ? '🛸'
+                        : ct.kind === 'final_bunker'
+                        ? '☢️'
+                        : ct.kind === 'crash_site'
+                        ? '🔥'
+                        : '👽'}
+                    </span>
+                    <span className="blip-txt">{ct.label}</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="radar-footer-bar">
+                <button
+                  className="retro-btn launch-btn"
+                  onClick={() => {
+                    sfx.playTurnChime();
+                    onAdvanceRadar();
+                  }}
+                >
+                  ⏩ VARRER RADAR (AVANÇAR 1 DIA • REPAROS / PESQUISA / NOVOS CONTATOS)
+                </button>
+              </div>
+            </section>
+
+            <section className="hq-card ops-panel">
+              <div className="card-hdr">
+                <span>OPERAÇÕES ATIVAS NO VALE</span>
+                <span className="tag-amber">ÁGUIA-1: {campaign.interceptor.repairCycles > 0 ? `REPARO (${campaign.interceptor.repairCycles}d)` : 'PRONTO'}</span>
+              </div>
+
+              {campaign.contacts.length === 0 ? (
+                <div className="empty-box">
+                  Nenhum contato ativo no espaço aéreo. Clique em <strong>VARRER RADAR</strong> para avançar o dia, curar feridos e detectar novas naves!
+                </div>
+              ) : (
+                <div className="ops-list">
+                  {campaign.contacts.map((ct) => {
+                    const ufo = UFO_TYPES[ct.ufoTypeId] || UFO_TYPES.scout;
+                    return (
+                      <div key={ct.id} className={`op-item ${ct.kind}`}>
+                        <div className="op-top">
+                          <strong>{ct.label}</strong>
+                          <span className="op-badge">
+                            {ct.kind === 'aerial_ufo'
+                              ? 'NO AR'
+                              : ct.kind === 'crash_site'
+                              ? 'QUEDA DE OVNI'
+                              : ct.kind === 'final_bunker'
+                              ? 'ASSALTO FINAL'
+                              : 'OVNI POUSADO (+50% SAQUE)'}
+                          </span>
+                        </div>
+                        <p className="op-desc">
+                          {ct.kind === 'aerial_ufo'
+                            ? `Nave hostil (${ufo.hp} HP). Intercepte com o Águia-1 para derrubá-la ou deixe pousar para saque máximo.`
+                            : ct.kind === 'crash_site'
+                            ? `Destroços em chamas (${ufo.aliensCrash} hostis estimados). Envie o transporte Falcão-1!`
+                            : ct.kind === 'final_bunker'
+                            ? 'Câmara subterrânea do Monólito de 1962. Neutralize a guarnição de elite e encerre o Sinal!'
+                            : `Nave pousada intacta (${ufo.aliensLanded} hostis estimados). Combate pesado, recompensa +50% Isótopo e Ligas!`}
+                        </p>
+                        <div className="op-actions">
+                          {ct.kind === 'aerial_ufo' ? (
+                            <>
+                              <button
+                                className="retro-btn launch-btn"
+                                disabled={campaign.interceptor.repairCycles > 0}
+                                onClick={() => {
+                                  sfx.playUiClick();
+                                  setInterceptContact(ct);
+                                }}
+                              >
+                                ✈ DECOLAR INTERCEPTADOR ({campaign.interceptor.name})
+                              </button>
+                              <button
+                                className="retro-btn"
+                                onClick={() => {
+                                  sfx.playUiClick();
+                                  onInterceptionComplete(ct.id, {
+                                    result: 'escaped',
+                                    interceptorHp: campaign.interceptor.hp,
+                                  });
+                                }}
+                              >
+                                ⏳ DEIXAR POUSAR
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              className="retro-btn launch-btn"
+                              disabled={readySquad.length === 0}
+                              onClick={() => {
+                                sfx.playTurnChime();
+                                onLaunchMission(ct);
+                              }}
+                            >
+                              🚁 LANÇAR FALCÃO-1 ({readySquad.length} AGENTES)
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="hq-comm-box">
+                <div className="comm-hdr">REGISTRO DE COMANDO S-94</div>
+                <div className="hq-comm-log">
+                  {campaign.hqLog.map((line, i) => (
+                    <div key={i} className="comm-line">&gt; {line}</div>
+                  ))}
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* TAB 2: LABORATORY & CONFIDENTIAL DOSSIERS */}
+        {tab === 'research' && (
+          <div className="hq-grid-2">
+            <section className="hq-card">
+              <div className="officer-banner" style={{ borderColor: OFFICERS.helena.color }}>
+                <div className="off-badge" style={{ background: OFFICERS.helena.color }}>
+                  {OFFICERS.helena.initials}
+                </div>
+                <div>
+                  <strong>{OFFICERS.helena.name}</strong> — <span>{OFFICERS.helena.role}</span>
+                  <p>
+                    {activeResearchSpec
+                      ? `"Pesquisa ativa: ${activeResearchSpec.title}. Cada missão vencida ou varredura de radar avança nossa análise."`
+                      : '"Laboratório ocioso, Comandante! Selecione o próximo projeto de pesquisa abaixo."'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="research-list">
+                {RESEARCH_ITEMS.map((item) => {
+                  const done = campaign.research.completed.includes(item.id);
+                  const active = campaign.research.activeId === item.id;
+                  const unlocked = item.prereq.every((p) => campaign.research.completed.includes(p));
+                  const prog = campaign.research.progress[item.id] || 0;
+                  const unread = campaign.research.unreadDossiers.includes(item.id);
+
+                  return (
+                    <div
+                      key={item.id}
+                      className={`research-item ${done ? 'done' : active ? 'active' : !unlocked ? 'locked' : ''}`}
+                    >
+                      <div className="res-top">
+                        <strong>
+                          {done ? '✅ ' : active ? '🔬 ' : !unlocked ? '🔒 ' : '📄 '}
+                          {item.title}
+                        </strong>
+                        <span className="res-status">
+                          {done ? 'CONCLUÍDO' : `${prog}/${item.cost} CICLOS`}
+                        </span>
+                      </div>
+                      <p>{item.summary}</p>
+                      <div className="res-unlocks">
+                        {item.unlocks.map((u, idx) => (
+                          <span key={idx}>• {u}</span>
+                        ))}
+                      </div>
+                      <div className="res-actions">
+                        {done ? (
+                          <button
+                            className={`retro-btn sm ${unread ? 'end-turn' : ''}`}
+                            onClick={() => {
+                              sfx.playUiClick();
+                              setOpenDossierId(item.id);
+                              onMarkDossierRead(item.id);
+                            }}
+                          >
+                            📂 {unread ? 'LER NOVO DOSSIÊ!' : 'ABRIR DOSSIÊ 1994'}
+                          </button>
+                        ) : unlocked ? (
+                          <button
+                            className={`retro-btn sm ${active ? 'toggled' : ''}`}
+                            disabled={active}
+                            onClick={() => {
+                              sfx.playUiClick();
+                              onSelectResearch(item.id);
+                            }}
+                          >
+                            {active ? 'PESQUISANDO...' : 'INICIAR PESQUISA'}
+                          </button>
+                        ) : (
+                          <span className="locked-hint">
+                            Requer: {item.prereq.map((p) => RESEARCH_ITEMS.find((r) => r.id === p)?.title).join(' + ')}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="hq-card dossier-reader">
+              <div className="card-hdr">
+                <span>ARQUIVO CONFIDENCIAL — DOSSIÊS S-94</span>
+                <span className="tag-green">{campaign.research.completed.length}/{RESEARCH_ITEMS.length} DECIFRADOS</span>
+              </div>
+              {(() => {
+                const selectedId =
+                  openDossierId ||
+                  campaign.research.completed[campaign.research.completed.length - 1];
+                const doc = RESEARCH_ITEMS.find((r) => r.id === selectedId);
+                if (!doc || !campaign.research.completed.includes(doc.id)) {
+                  return (
+                    <div className="empty-box">
+                      Conclua sua primeira pesquisa (como a <strong>Autópsia: Espécime Gray</strong>) para liberar dossiês confidenciais revelando os segredos do Setor 94!
+                    </div>
+                  );
+                }
+                return (
+                  <article className="dossier-paper">
+                    <div className="dossier-stamp">{doc.dossier.code}</div>
+                    <div className="dossier-date">{doc.dossier.date}</div>
+                    <h3>{doc.title}</h3>
+                    <p>{doc.dossier.text}</p>
+                    <div className="dossier-foot">
+                      AUTENTICADO POR: {OFFICERS[doc.officer]?.name.toUpperCase()}
+                    </div>
+                  </article>
+                );
+              })()}
+            </section>
+          </div>
+        )}
+
+        {/* TAB 3: WORKSHOP & HANGAR (ÁGUIA-1) */}
+        {tab === 'hangar' && (
+          <div className="hq-grid-2">
+            <section className="hq-card">
+              <div className="officer-banner" style={{ borderColor: OFFICERS.ferro.color }}>
+                <div className="off-badge" style={{ background: OFFICERS.ferro.color }}>
+                  {OFFICERS.ferro.initials}
+                </div>
+                <div>
+                  <strong>{OFFICERS.ferro.name}</strong> — <span>{OFFICERS.ferro.role}</span>
+                  <p>
+                    "Traga ligas e Isótopo-115 dos OVNIs que eu transformo o Águia-1 e os rifles do esquadrão em máquinas de guerra!"
+                  </p>
+                </div>
+              </div>
+
+              <div className="hangar-jet-card">
+                <h3>✈ INTERCEPTADOR {campaign.interceptor.name.toUpperCase()}</h3>
+                <div className="jet-stats">
+                  <div>
+                    <span>Casco</span>
+                    <strong>{campaign.interceptor.hp} / {campaign.interceptor.maxHp} HP</strong>
+                  </div>
+                  <div>
+                    <span>Status</span>
+                    <strong className={campaign.interceptor.repairCycles > 0 ? 'amber' : 'green'}>
+                      {campaign.interceptor.repairCycles > 0
+                        ? `EM REPARO (${campaign.interceptor.repairCycles}d)`
+                        : 'PRONTO P/ COMBATE'}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>Abates Aéreos</span>
+                    <strong>{campaign.interceptor.kills} OVNIs</strong>
+                  </div>
+                </div>
+                <div className="jet-loadout">
+                  <div><strong>Arma Primária:</strong> {w1.name} ({w1.minDmg}–{w1.maxDmg} dmg, alcance {w1.range}km)</div>
+                  <div><strong>Arma Secundária:</strong> {w2.name} ({w2.minDmg}–{w2.maxDmg} dmg, alcance {w2.range}km)</div>
+                </div>
+              </div>
+
+              <div className="stock-summary">
+                <strong>Estoque para Equipar no Quartel:</strong>
+                <span>🛡️ Coletes de Liga: <b>{campaign.inventory.armor_alloy || 0}</b></span>
+                <span>⚡ Rifles de Plasma S-94: <b>{campaign.inventory.plasma_rifle_craft || 0}</b></span>
+              </div>
+            </section>
+
+            <section className="hq-card">
+              <div className="card-hdr">
+                <span>LINHA DE FABRICAÇÃO &amp; UPGRADES</span>
+              </div>
+              <div className="craft-list">
+                {CRAFTABLES.map((item) => {
+                  const resOk = !item.reqResearch || campaign.research.completed.includes(item.reqResearch);
+                  const alreadyInstalled =
+                    (item.slot === 'primary' && campaign.interceptor.primaryWeapon === item.weaponId) ||
+                    (item.slot === 'secondary' && campaign.interceptor.secondaryWeapon === item.weaponId) ||
+                    (item.hullBonus && campaign.interceptor.armorUpgraded);
+                  const canAfford =
+                    campaign.resources.isotope >= item.cost.isotope &&
+                    campaign.resources.alloys >= item.cost.alloys &&
+                    campaign.resources.funds >= item.cost.funds;
+
+                  return (
+                    <div key={item.id} className={`craft-item ${!resOk ? 'locked' : ''}`}>
+                      <div className="craft-top">
+                        <strong>{item.name}</strong>
+                        <span className="craft-cat">{item.category === 'interceptor' ? '✈ HANGAR' : '🪖 ESQUADRÃO'}</span>
+                      </div>
+                      <p>{item.desc}</p>
+                      <div className="craft-foot">
+                        <span className="craft-cost">
+                          ⚡{item.cost.isotope} • 🔩{item.cost.alloys} • 💵${item.cost.funds}
+                        </span>
+                        {alreadyInstalled ? (
+                          <span className="installed-tag">✔ INSTALADO</span>
+                        ) : !resOk ? (
+                          <span className="locked-hint">Requer pesquisa no Lab</span>
+                        ) : (
+                          <button
+                            className="retro-btn sm"
+                            disabled={!canAfford}
+                            onClick={() => {
+                              sfx.playReload();
+                              onCraftItem(item.id);
+                            }}
+                          >
+                            FABRICAR
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* TAB 4: BARRACKS, INFIRMARY & MEMORIAL */}
+        {tab === 'barracks' && (
+          <div className="hq-grid-2">
+            <section className="hq-card">
+              <div className="card-hdr">
+                <span>QUARTEL &amp; EQUIPAMENTOS ({readySquad.length}/4 NO FALCÃO-1)</span>
+                <button
+                  className="mini-btn active-chip"
+                  disabled={campaign.resources.funds < 120}
+                  onClick={() => {
+                    sfx.playTurnChime();
+                    onRecruit();
+                  }}
+                >
+                  + RECRUTAR ($120)
+                </button>
+              </div>
+
+              <div className="roster-list">
+                {campaign.roster
+                  .filter((s) => s.status !== 'kia')
+                  .map((s) => {
+                    const wpn = WEAPONS[s.weaponId] || WEAPONS.rifle;
+                    return (
+                      <div key={s.id} className={`roster-card ${s.status} ${s.activeInSquad ? 'in-squad' : ''}`}>
+                        <img
+                          className="roster-portrait"
+                          src={`/ufo-art/${s.portraitId || 'sol_1'}.jpg`}
+                          alt={s.name}
+                        />
+                        <div className="roster-info">
+                          <div className="roster-name">
+                            <strong>[{s.rank}] {s.name}</strong>
+                            <span className={`status-pill ${s.status}`}>
+                              {s.status === 'ready'
+                                ? s.activeInSquad
+                                  ? 'NO ESQUADRÃO'
+                                  : 'RESERVA'
+                                : `ENFERMARIA (${s.woundedMissions}d)`}
+                            </span>
+                          </div>
+                          <div className="roster-meta">
+                            HP {s.maxHp} {s.armorUpgraded ? '(+LIGA)' : ''} • TU {s.maxTu} • MIRA {s.accuracy} • ABATES {s.kills} • ARMA: {wpn.name}
+                          </div>
+                          <div className="roster-btns">
+                            {s.status === 'ready' && (
+                              <button
+                                className="retro-btn sm"
+                                onClick={() => {
+                                  sfx.playUiClick();
+                                  onToggleSoldierActive(s.id);
+                                }}
+                              >
+                                {s.activeInSquad ? 'MOVER P/ RESERVA' : 'ESCALAR P/ FALCÃO-1'}
+                              </button>
+                            )}
+                            {!s.armorUpgraded && (campaign.inventory.armor_alloy || 0) > 0 && (
+                              <button
+                                className="retro-btn sm toggled"
+                                onClick={() => {
+                                  sfx.playKneel();
+                                  onEquipSoldier(s.id, 'armor_alloy');
+                                }}
+                              >
+                                🛡️ EQUIPAR COLETE (+25 HP)
+                              </button>
+                            )}
+                            {s.weaponId !== 'plasma_rifle' && (campaign.inventory.plasma_rifle_craft || 0) > 0 && (
+                              <button
+                                className="retro-btn sm fire"
+                                onClick={() => {
+                                  sfx.playReload();
+                                  onEquipSoldier(s.id, 'plasma_rifle_craft');
+                                }}
+                              >
+                                ⚡ EQUIPAR PLASMA
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            </section>
+
+            <section className="hq-card">
+              <div className="card-hdr">
+                <span>MEMORIAL DOS CAÍDOS — DIVISÃO S-94</span>
+                <span className="tag-red">{campaign.memorial.length} BAIXAS</span>
+              </div>
+              {campaign.memorial.length === 0 ? (
+                <div className="empty-box">
+                  Nenhum agente perdido até o momento. Mantenha o esquadrão vivo — no <strong>Modo Clássico</strong>, cada baixa é permanente!
+                </div>
+              ) : (
+                <div className="memorial-list">
+                  {campaign.memorial.map((m, i) => (
+                    <div key={i} className="memorial-item">
+                      <strong>✝ [{m.rank}] {m.name}</strong>
+                      <span>Dia {m.day} • {m.mission} • {m.kills} alienígenas abatidos</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+      </main>
+
+      {/* AIR INTERCEPTION 1994 CRT MODAL */}
+      {interceptContact && (
+        <InterceptionModal
+          contact={interceptContact}
+          interceptor={campaign.interceptor}
+          onFinish={(outcome) => {
+            const cid = interceptContact.id;
+            setInterceptContact(null);
+            onInterceptionComplete(cid, outcome);
+          }}
+        />
+      )}
+
+      {/* MORAL / TACTICAL DILEMMA MODAL */}
+      {pendingDilemma && (
+        <div className="ufo-modal-backdrop">
+          <div className="ufo-modal">
+            <div className="modal-tag">{pendingDilemma.title}</div>
+            <div className="officer-banner" style={{ borderColor: OFFICERS[pendingDilemma.officer].color }}>
+              <div className="off-badge" style={{ background: OFFICERS[pendingDilemma.officer].color }}>
+                {OFFICERS[pendingDilemma.officer].initials}
+              </div>
+              <div>
+                <strong>{OFFICERS[pendingDilemma.officer].name}</strong>
+                <p>{pendingDilemma.text}</p>
+              </div>
+            </div>
+            <div className="dilemma-choices">
+              {pendingDilemma.choices.map((ch) => (
+                <button
+                  key={ch.id}
+                  className="retro-btn dilemma-btn"
+                  onClick={() => {
+                    sfx.playTurnChime();
+                    onResolveDilemma(pendingDilemma.id, ch.id);
+                  }}
+                >
+                  <span>▶ {ch.label}</span>
+                  <small>{ch.effectText}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CAMPAIGN ENDING EPILOGUE MODAL */}
+      {campaign.ending && ENDINGS[campaign.ending] && (
+        <div className="ufo-modal-backdrop">
+          <div className="ufo-modal" style={{ borderColor: ENDINGS[campaign.ending].accent }}>
+            <div className="modal-tag" style={{ color: ENDINGS[campaign.ending].accent }}>
+              {ENDINGS[campaign.ending].tag}
+            </div>
+            <h2>{ENDINGS[campaign.ending].title}</h2>
+            <p>{ENDINGS[campaign.ending].text}</p>
+            <div className="debrief-stats">
+              <div>
+                <span>Dias de Operação</span>
+                <strong>{campaign.day}</strong>
+              </div>
+              <div>
+                <span>Missões Vencidas</span>
+                <strong>{campaign.missionsCompleted}</strong>
+              </div>
+              <div>
+                <span>OVNIs Abatidos (Águia-1)</span>
+                <strong>{campaign.interceptor.kills}</strong>
+              </div>
+            </div>
+            <button className="retro-btn launch-btn" onClick={onResetCampaign}>
+              🔄 NOVA CAMPANHA — SETOR 94
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

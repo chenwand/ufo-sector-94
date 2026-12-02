@@ -36,7 +36,14 @@ function createTile(terrain = TERRAIN.GRASS, object = OBJECT.NONE, variant = 0) 
   };
 }
 
-export function generateCrashSiteMission(seed = Date.now()) {
+export function generateCrashSiteMission(seed = Date.now(), options = {}) {
+  const {
+    customSquad = null,
+    missionKind = 'crash_site', // 'crash_site' | 'landed_ufo' | 'final_bunker'
+    alienCount = 6,
+    accuracyBonus = 0,
+    fromInterception = false,
+  } = options;
   const rng = mulberry32(seed);
   const grid = [];
 
@@ -134,7 +141,11 @@ export function generateCrashSiteMission(seed = Date.now()) {
       if (isSouthDoor) {
         setTile(x, y, TERRAIN.UFO_FLOOR, OBJECT.UFO_DOOR_CLOSED);
       } else if (isWestBreach) {
-        setTile(x, y, TERRAIN.SCORCH, OBJECT.RUBBLE); // Crash breach!
+        if (missionKind === 'landed_ufo') {
+          setTile(x, y, TERRAIN.UFO_FLOOR, OBJECT.UFO_WALL); // Intact landed saucer!
+        } else {
+          setTile(x, y, TERRAIN.SCORCH, OBJECT.RUBBLE); // Crash breach!
+        }
       } else if (isHull) {
         setTile(x, y, TERRAIN.UFO_FLOOR, OBJECT.UFO_WALL);
       } else {
@@ -146,12 +157,23 @@ export function generateCrashSiteMission(seed = Date.now()) {
   setTile(16, 6, TERRAIN.UFO_FLOOR, OBJECT.UFO_CORE);
 
   // Atmospheric UFO crash site fires & rising smoke plumes!
-  const crashFires = [
-    [13, 6, 3, 3], // Breach smoking & burning
-    [12, 7, 2, 2], // Scorched grass burning near crash
-    [18, 9, 2, 2], // South-east hull debris fire
-    [14, 10, 1, 2], // Smoldering crater edge
-  ];
+  const crashFires =
+    missionKind === 'landed_ufo'
+      ? [[16, 10, 0, 1]] // Eerie landing exhaust haze only
+      : missionKind === 'final_bunker'
+      ? [
+          [13, 6, 3, 3],
+          [12, 7, 2, 2],
+          [18, 9, 3, 3],
+          [14, 10, 2, 2],
+          [19, 6, 2, 2],
+        ]
+      : [
+          [13, 6, 3, 3], // Breach smoking & burning
+          [12, 7, 2, 2], // Scorched grass burning near crash
+          [18, 9, 2, 2], // South-east hull debris fire
+          [14, 10, 1, 2], // Smoldering crater edge
+        ];
   for (const [fx, fy, fireLvl, smokeLvl] of crashFires) {
     if (grid[fy]?.[fx]) {
       grid[fy][fx].fire = fireLvl;
@@ -173,7 +195,7 @@ export function generateCrashSiteMission(seed = Date.now()) {
     }
   }
 
-  // 7. Spawn X-COM Squad on/around Skyranger LZ
+  // 7. Spawn X-COM / Divisão S-94 Squad on/around Dropship LZ
   const squadSpawns = [
     { x: 2, y: 18 },
     { x: 3, y: 19 },
@@ -181,19 +203,30 @@ export function generateCrashSiteMission(seed = Date.now()) {
     { x: 3, y: 17 },
   ];
 
-  const units = INITIAL_SQUAD_TEMPLATES.map((tpl, idx) => {
-    const pos = squadSpawns[idx];
-    const weapon = WEAPONS[tpl.weaponId];
+  const squadSource =
+    Array.isArray(customSquad) && customSquad.length > 0
+      ? customSquad.slice(0, 4)
+      : INITIAL_SQUAD_TEMPLATES;
+
+  const units = squadSource.map((tpl, idx) => {
+    const pos = squadSpawns[idx % squadSpawns.length];
+    const weaponId = WEAPONS[tpl.weaponId] ? tpl.weaponId : 'rifle';
+    const weapon = WEAPONS[weaponId];
     return {
       ...tpl,
+      portraitId: tpl.portraitId || tpl.id,
+      weaponId,
       team: 'xcom',
       x: pos.x,
       y: pos.y,
       facing: 1, // Facing North-East toward farm/UFO
       hp: tpl.maxHp,
       tu: tpl.maxTu,
+      accuracy: (tpl.accuracy || 66) + accuracyBonus,
       ammo: weapon.maxAmmo,
-      flares: 2,
+      grenades: tpl.grenades ?? 2,
+      medikits: tpl.medikits ?? 0,
+      flares: tpl.flares ?? 2,
       kneeling: false,
       alive: true,
       reservedTuMode: 'none', // 'none' | 'snap' | 'aimed'
@@ -201,25 +234,37 @@ export function generateCrashSiteMission(seed = Date.now()) {
     };
   });
 
-  // 8. Spawn Sectoid Alien Garrison (5–6 Sectoids placed tactically)
-  const alienSpawns = [
+  // 8. Spawn Sectoid Alien Garrison (4–8 Sectoids scaled by UFO / Mission type)
+  const allAlienSpawns = [
+    // Inside the UFO saucer (leader always included!)
+    { x: 17, y: 5, isLeader: true, name: missionKind === 'final_bunker' ? 'Comandante do Monólito' : 'Sectoid Líder' },
+    { x: 15, y: 5, isLeader: false, name: 'Sectoid Engenheiro' },
+    // Guarding UFO perimeter
+    { x: 14, y: 11, isLeader: false, name: 'Sectoid Soldado' },
     // Near the barn / orchard ambush
     { x: 5, y: 6, isLeader: false, name: 'Sectoid Batedor' },
     { x: 10, y: 9, isLeader: false, name: 'Sectoid Soldado' },
-    // Guarding UFO perimeter
-    { x: 14, y: 11, isLeader: false, name: 'Sectoid Soldado' },
     { x: 18, y: 11, isLeader: false, name: 'Sectoid Patrulha' },
-    // Inside the UFO saucer
-    { x: 15, y: 5, isLeader: false, name: 'Sectoid Engenheiro' },
-    { x: 17, y: 5, isLeader: true, name: 'Sectoid Líder' },
+    // Heavy / Landed UFO reinforcements
+    { x: 16, y: 4, isLeader: missionKind === 'final_bunker', name: missionKind === 'final_bunker' ? 'Guarda Psíquico' : 'Sectoid Veterano' },
+    { x: 9, y: 5, isLeader: false, name: 'Sectoid Caçador' },
   ];
+
+  const count = Math.max(3, Math.min(allAlienSpawns.length, alienCount));
+  const alienSpawns = allAlienSpawns.slice(0, count);
 
   alienSpawns.forEach((sp, i) => {
     // Ensure spawn tile is passable
     setTile(sp.x, sp.y, null, OBJECT.NONE);
     const weaponId = sp.isLeader ? 'plasma_rifle' : 'plasma_pistol';
     const weapon = WEAPONS[weaponId];
-    const maxHp = sp.isLeader ? 54 : 38;
+    const baseHp = sp.isLeader ? 54 : 38;
+    const bonusHp = missionKind === 'final_bunker' ? 10 : missionKind === 'landed_ufo' ? 5 : 0;
+    const maxHp = baseHp + bonusHp;
+    const startHp =
+      missionKind === 'crash_site' && fromInterception && !sp.isLeader && i % 2 === 1
+        ? Math.round(maxHp * 0.78)
+        : maxHp;
     const maxTu = sp.isLeader ? 60 : 54;
     units.push({
       id: `alien_${i + 1}`,
@@ -231,7 +276,7 @@ export function generateCrashSiteMission(seed = Date.now()) {
       x: sp.x,
       y: sp.y,
       facing: 5, // Facing South-West toward LZ
-      hp: maxHp,
+      hp: startHp,
       maxHp,
       tu: maxTu,
       maxTu,

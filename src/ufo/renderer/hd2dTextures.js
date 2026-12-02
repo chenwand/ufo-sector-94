@@ -316,7 +316,7 @@ export class HD2DMaterialLibrary {
   getUnitTexture(unit, pose = 'idle') {
     const spriteKey =
       unit.team === 'xcom'
-        ? unit.id
+        ? unit.portraitId || unit.id
         : unit.isLeader
         ? 'sectoid_leader'
         : 'sectoid';

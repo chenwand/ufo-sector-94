@@ -25,7 +25,7 @@ if (typeof Image !== 'undefined') {
 function getHdSprite(unit, pose = 'idle') {
   const key =
     unit.team === 'xcom'
-      ? unit.id
+      ? unit.portraitId || unit.id
       : unit.isLeader
       ? 'sectoid_leader'
       : 'sectoid';

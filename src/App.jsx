@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useState } from 'react';
-import UfoGame from './ufo/UfoGame';
+import UfoCampaignShell from './ufo/UfoCampaignShell';
 import './App.css';
 
 // Lazy-load Super Astro World (Phaser 3 ~1.4MB) only when switched to!
@@ -9,7 +9,7 @@ function App() {
   const [activeGame, setActiveGame] = useState('ufo'); // 'ufo' | 'astro'
 
   if (activeGame === 'ufo') {
-    return <UfoGame onSwitchGame={() => setActiveGame('astro')} />;
+    return <UfoCampaignShell onSwitchGame={() => setActiveGame('astro')} />;
   }
 
   return (

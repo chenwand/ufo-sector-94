@@ -1,0 +1,622 @@
+/* DIVISÃO S-94 — 1994 Tactical HQ, Regional Radar & Air Interception CRT Styles */
+
+.hq-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  background: #070b11;
+  color: #dce6f2;
+  font-family: 'Consolas', 'Courier New', monospace;
+  overflow: hidden;
+}
+
+.hq-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 7px 14px;
+  background: linear-gradient(180deg, #25303d 0%, #151d26 100%);
+  border-bottom: 2px solid #485b70;
+  flex-shrink: 0;
+}
+
+.hq-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hq-brand h1 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: 1.5px;
+  color: #f4d35e;
+}
+
+.hq-act {
+  font-size: 11px;
+  color: #7ce8ff;
+  letter-spacing: 0.6px;
+}
+
+.hq-resources {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.res-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #0c1219;
+  border: 1px solid #354759;
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+.res-chip .lbl {
+  color: #8298b0;
+  font-size: 10px;
+}
+
+.res-chip strong.amber, .amber { color: #ffd43b; }
+.res-chip strong.green, .green { color: #5cff9d; }
+.res-chip strong.cyan { color: #66d9e8; }
+.res-chip strong.red { color: #ff595e; }
+
+.signal-mini-bar {
+  width: 58px;
+  height: 8px;
+  background: #070a0f;
+  border: 1px solid #2e4a3f;
+}
+
+.signal-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #2b8a3e, #5cff9d);
+  transition: width 0.25s ease;
+}
+
+.signal-fill.danger {
+  background: linear-gradient(90deg, #e8590c, #ff3b30);
+}
+
+.hq-top-actions {
+  display: flex;
+  gap: 6px;
+}
+
+/* TABS NAV */
+.hq-nav {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  padding: 7px 14px;
+  background: #0e151e;
+  border-bottom: 2px solid #2f4052;
+  flex-shrink: 0;
+}
+
+.hq-tab {
+  background: linear-gradient(180deg, #212d3a 0%, #161f29 100%);
+  border: 2px outset #42566b;
+  color: #b4c7db;
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: bold;
+  cursor: pointer;
+  letter-spacing: 0.5px;
+}
+
+.hq-tab:hover {
+  color: #fff;
+  background: #2a3a4a;
+}
+
+.hq-tab.active {
+  background: linear-gradient(180deg, #1b4332 0%, #102b20 100%);
+  border-color: #5cff9d;
+  color: #e6fff0;
+  box-shadow: 0 0 12px rgba(92, 255, 157, 0.25);
+}
+
+/* MAIN AREA */
+.hq-main {
+  flex: 1;
+  min-height: 0;
+  padding: 12px 14px;
+  overflow-y: auto;
+}
+
+.hq-grid-2 {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 12px;
+  height: 100%;
+  min-height: 460px;
+}
+
+.hq-card {
+  background: linear-gradient(180deg, #131c26 0%, #0c1219 100%);
+  border: 2px solid #34475a;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.card-hdr {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #2e4052;
+  padding-bottom: 6px;
+  font-size: 12px;
+  font-weight: bold;
+  color: #ffd43b;
+  letter-spacing: 0.7px;
+}
+
+.tag-green { color: #5cff9d; font-size: 11px; }
+.tag-amber { color: #ffa940; font-size: 11px; }
+.tag-red { color: #ff595e; font-size: 11px; }
+
+/* SECTOR 94 VECTOR RADAR MAP */
+.sector-map {
+  position: relative;
+  flex: 1;
+  min-height: 330px;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(22, 72, 52, 0.35) 0%, rgba(6, 14, 18, 0.96) 72%),
+    repeating-linear-gradient(0deg, rgba(64, 210, 140, 0.08) 0 1px, transparent 1px 32px),
+    repeating-linear-gradient(90deg, rgba(64, 210, 140, 0.08) 0 1px, transparent 1px 32px),
+    #04090d;
+  border: 2px solid #2c5e4b;
+  overflow: hidden;
+}
+
+.sector-sweep {
+  position: absolute;
+  inset: -40%;
+  background: conic-gradient(from 0deg, rgba(92, 255, 157, 0.22) 0deg, rgba(92, 255, 157, 0) 55deg);
+  animation: hqSweep 6s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes hqSweep {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.sector-base-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  color: #7ce8ff;
+  font-size: 11px;
+  font-weight: bold;
+  text-shadow: 0 0 8px #000;
+}
+
+.sector-zone-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 10px;
+  color: rgba(130, 210, 175, 0.55);
+  border: 1px dashed rgba(92, 255, 157, 0.25);
+  padding: 2px 6px;
+  pointer-events: none;
+}
+
+.sector-blip {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  background: rgba(12, 18, 26, 0.92);
+  border: 2px solid #ff595e;
+  color: #fff;
+  padding: 4px 8px;
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  box-shadow: 0 0 14px rgba(255, 89, 94, 0.55);
+  z-index: 3;
+}
+
+.sector-blip.crash_site {
+  border-color: #ffa940;
+  box-shadow: 0 0 14px rgba(255, 169, 64, 0.5);
+}
+
+.sector-blip.final_bunker {
+  border-color: #5cff9d;
+  box-shadow: 0 0 18px rgba(92, 255, 157, 0.7);
+}
+
+.sector-blip:hover {
+  transform: translate(-50%, -50%) scale(1.06);
+}
+
+.blip-txt {
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.ops-list, .research-list, .craft-list, .roster-list, .memorial-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.op-item, .research-item, .craft-item, .roster-card, .memorial-item {
+  background: #0a1017;
+  border: 1px solid #2e4052;
+  padding: 9px 11px;
+}
+
+.op-item.aerial_ufo { border-left: 4px solid #ff595e; }
+.op-item.crash_site { border-left: 4px solid #ffa940; }
+.op-item.landed_ufo { border-left: 4px solid #cc5de8; }
+.op-item.final_bunker { border-left: 4px solid #5cff9d; }
+
+.op-top, .res-top, .craft-top, .roster-name {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.op-badge, .res-status, .craft-cat {
+  font-size: 10px;
+  padding: 2px 6px;
+  background: #1a2533;
+  color: #ffd43b;
+  border: 1px solid #3c5269;
+}
+
+.op-desc, .research-item p, .craft-item p {
+  margin: 0 0 8px 0;
+  font-size: 11px;
+  color: #adc0d4;
+  line-height: 1.45;
+}
+
+.op-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.hq-comm-box {
+  margin-top: auto;
+  background: #05090d;
+  border: 1px solid #263847;
+  padding: 7px 9px;
+}
+
+.comm-hdr {
+  font-size: 10px;
+  color: #5cff9d;
+  font-weight: bold;
+  margin-bottom: 4px;
+}
+
+.hq-comm-log {
+  max-height: 120px;
+  overflow-y: auto;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #8eb8a3;
+}
+
+/* OFFICERS & DOSSIERS */
+.officer-banner {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  background: #0a1118;
+  border: 1px solid #445a70;
+  border-left-width: 4px;
+  padding: 9px 11px;
+}
+
+.off-badge {
+  width: 38px;
+  height: 38px;
+  color: #060a0f;
+  font-weight: bold;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.officer-banner p {
+  margin: 4px 0 0 0;
+  font-size: 11px;
+  color: #b7cae0;
+  line-height: 1.4;
+}
+
+.research-item.active { border-color: #5cff9d; background: #0c1a15; }
+.research-item.done { border-color: #365947; }
+.research-item.locked, .craft-item.locked { opacity: 0.55; }
+
+.res-unlocks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 10px;
+  color: #7ce8ff;
+  margin-bottom: 7px;
+}
+
+.locked-hint {
+  font-size: 10px;
+  color: #8c9eb0;
+}
+
+.dossier-paper {
+  background: #14191e;
+  border: 2px dashed #5d7369;
+  padding: 16px;
+  line-height: 1.6;
+}
+
+.dossier-stamp {
+  display: inline-block;
+  border: 2px solid #ff595e;
+  color: #ff6b6b;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 1px;
+  margin-bottom: 8px;
+}
+
+.dossier-date {
+  font-size: 10px;
+  color: #8ba3b8;
+}
+
+.dossier-paper h3 {
+  margin: 6px 0 10px 0;
+  color: #ffd43b;
+}
+
+.dossier-paper p {
+  font-size: 13px;
+  color: #dce6f2;
+  margin: 0 0 14px 0;
+}
+
+.dossier-foot {
+  font-size: 10px;
+  color: #5cff9d;
+  border-top: 1px solid #30423b;
+  padding-top: 8px;
+}
+
+/* HANGAR & BARRACKS */
+.hangar-jet-card {
+  background: #0a121a;
+  border: 1px solid #3e5873;
+  padding: 12px;
+}
+
+.hangar-jet-card h3 {
+  margin: 0 0 10px 0;
+  color: #7ce8ff;
+  font-size: 14px;
+}
+
+.jet-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.jet-stats > div {
+  background: #060a0f;
+  border: 1px solid #2b3c4d;
+  padding: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.jet-stats span { font-size: 10px; color: #8298b0; }
+.jet-stats strong { font-size: 13px; color: #fff; }
+
+.jet-loadout {
+  font-size: 11px;
+  color: #b7c9db;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stock-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: #0a1017;
+  border: 1px solid #2c3e50;
+  padding: 10px;
+  font-size: 12px;
+}
+
+.craft-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.craft-cost { font-size: 11px; color: #ffd43b; }
+.installed-tag { font-size: 11px; color: #5cff9d; font-weight: bold; }
+
+.roster-card {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.roster-card.in-squad {
+  border-color: #4f799e;
+}
+
+.roster-portrait {
+  width: 54px;
+  height: 54px;
+  border: 2px solid #5a7591;
+  object-fit: cover;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.roster-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.roster-meta {
+  font-size: 11px;
+  color: #9cb2c9;
+}
+
+.roster-btns {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.status-pill {
+  font-size: 10px;
+  padding: 2px 6px;
+  font-weight: bold;
+}
+
+.status-pill.ready { background: #143626; color: #5cff9d; }
+.status-pill.wounded { background: #47280a; color: #ffa940; }
+
+.empty-box {
+  background: #090e14;
+  border: 1px dashed #344759;
+  padding: 18px;
+  font-size: 12px;
+  color: #92a9bf;
+  line-height: 1.5;
+}
+
+/* AIR INTERCEPTION CRT MODAL */
+.hq-intercept-modal {
+  width: 560px;
+  max-width: 96vw;
+  background: #0b1218;
+  border: 3px solid #5cff9d;
+  box-shadow: 0 0 42px rgba(0, 0, 0, 0.9), 0 0 18px rgba(92, 255, 157, 0.25);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.intercept-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: bold;
+  color: #ffd43b;
+}
+
+.intercept-tag {
+  color: #5cff9d;
+}
+
+.intercept-canvas {
+  width: 100%;
+  height: auto;
+  border: 2px solid #2b664b;
+  display: block;
+}
+
+.intercept-status {
+  text-align: center;
+  font-size: 12px;
+  font-weight: bold;
+  color: #5cff9d;
+  background: #060d0b;
+  border: 1px solid #254d3b;
+  padding: 5px;
+}
+
+.intercept-gauges {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.ig-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10px;
+  color: #adc2d6;
+}
+
+.ig-weapons {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #88a2bd;
+}
+
+.intercept-controls {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+/* DILEMMAS & START MENU */
+.dilemma-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.dilemma-btn {
+  padding: 10px 12px;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.campaign-menu-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+@media (max-width: 960px) {
+  .hq-grid-2 {
+    grid-template-columns: 1fr;
+  }
+  .hq-nav {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

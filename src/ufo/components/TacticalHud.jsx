@@ -38,10 +38,10 @@ export default function TacticalHud({
               disabled={!s.alive}
             >
               <div className="sq-top">
-                <img className="sq-thumb" src={`/ufo-art/${s.id}.jpg`} alt={s.name} />
+                <img className="sq-thumb" src={`/ufo-art/${s.portraitId || s.id}.jpg`} alt={s.name} />
                 <span className="sq-num">#{idx + 1}</span>
               </div>
-              <span className="sq-name">{s.name.split(' ')[1]}</span>
+              <span className="sq-name">{s.name.split(' ')[1] || s.name}</span>
               {s.alive ? (
                 <span className="sq-mini-bars">
                   <i style={{ width: `${(s.hp / s.maxHp) * 100}%`, background: '#ff5252' }} />
@@ -61,7 +61,7 @@ export default function TacticalHud({
                 className={`sol-portrait-frame ${sel.hp < sel.maxHp * 0.45 ? 'wounded' : ''}`}
                 style={{ borderColor: sel.visorColor }}
               >
-                <img className="sol-portrait-img" src={`/ufo-art/${sel.id}.jpg`} alt={sel.name} />
+                <img className="sol-portrait-img" src={`/ufo-art/${sel.portraitId || sel.id}.jpg`} alt={sel.name} />
               </div>
               <div className="sol-meta">
                 <div className="sol-name">
