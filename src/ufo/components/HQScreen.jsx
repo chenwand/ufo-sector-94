@@ -11,9 +11,28 @@ import {
 import { WEAPONS } from '../engine/constants';
 import InterceptionModal from './InterceptionModal';
 import Icon from './Icon';
+import { ART_MANIFEST } from '../renderer/artManifest';
 import { sfx } from '../audio/sfx';
 import './HQScreen.css';
 import './UiKit.css';
+
+function OfficerAvatar({ officer }) {
+  if (ART_MANIFEST.officers[officer.id]) {
+    return (
+      <img
+        className="off-portrait"
+        src={`/ufo-art/officer_${officer.id}.jpg`}
+        alt={officer.name}
+        style={{ borderColor: officer.color }}
+      />
+    );
+  }
+  return (
+    <div className="off-badge" style={{ background: officer.color }}>
+      {officer.initials}
+    </div>
+  );
+}
 
 const CONTACT_ICON = {
   aerial_ufo: 'ufo',
@@ -399,9 +418,7 @@ export default function HQScreen({
           <div className="hq-grid-2">
             <section className="hq-card">
               <div className="officer-banner" style={{ borderColor: OFFICERS.helena.color }}>
-                <div className="off-badge" style={{ background: OFFICERS.helena.color }}>
-                  {OFFICERS.helena.initials}
-                </div>
+                <OfficerAvatar officer={OFFICERS.helena} />
                 <div>
                   <strong>{OFFICERS.helena.name}</strong> — <span>{OFFICERS.helena.role}</span>
                   <p>
@@ -513,9 +530,7 @@ export default function HQScreen({
           <div className="hq-grid-2">
             <section className="hq-card">
               <div className="officer-banner" style={{ borderColor: OFFICERS.ferro.color }}>
-                <div className="off-badge" style={{ background: OFFICERS.ferro.color }}>
-                  {OFFICERS.ferro.initials}
-                </div>
+                <OfficerAvatar officer={OFFICERS.ferro} />
                 <div>
                   <strong>{OFFICERS.ferro.name}</strong> — <span>{OFFICERS.ferro.role}</span>
                   <p>
@@ -525,6 +540,13 @@ export default function HQScreen({
               </div>
 
               <div className="hangar-jet-card">
+                {ART_MANIFEST.covers.hangar && (
+                  <img
+                    className="hangar-hero-img"
+                    src="/ufo-art/hangar_aguia.jpg"
+                    alt="Hangar do Interceptador Águia-1"
+                  />
+                )}
                 <h3><Icon name="plane" size={18} /> INTERCEPTADOR {campaign.interceptor.name.toUpperCase()}</h3>
                 <div className="jet-stats">
                   <div>
@@ -741,9 +763,7 @@ export default function HQScreen({
           <div className="ufo-modal">
             <div className="modal-tag">{pendingDilemma.title}</div>
             <div className="officer-banner" style={{ borderColor: OFFICERS[pendingDilemma.officer].color }}>
-              <div className="off-badge" style={{ background: OFFICERS[pendingDilemma.officer].color }}>
-                {OFFICERS[pendingDilemma.officer].initials}
-              </div>
+              <OfficerAvatar officer={OFFICERS[pendingDilemma.officer]} />
               <div>
                 <strong>{OFFICERS[pendingDilemma.officer].name}</strong>
                 <p>{pendingDilemma.text}</p>

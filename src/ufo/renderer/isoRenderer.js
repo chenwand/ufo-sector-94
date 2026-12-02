@@ -7,10 +7,13 @@ import {
   GRENADE_SPEC,
 } from '../engine/constants.js';
 import { pixelAtlas } from './pixelAtlas.js';
+import { ART_MANIFEST } from './artManifest.js';
 import { getTileCoverInfo } from '../engine/visibility.js';
 
 // Preload crisp 64x64 transparent PNG character sprites (all 5 animation poses!) for 2D mode too
 const hdSpriteCache = {};
+const propSpriteCache = {};
+let falcaoSpriteImg = null;
 if (typeof Image !== 'undefined') {
   for (const key of ['sol_1', 'sol_2', 'sol_3', 'sol_4', 'sectoid', 'sectoid_leader']) {
     for (const pose of ['idle', 'walk1', 'walk2', 'kneel', 'shoot']) {
@@ -18,6 +21,17 @@ if (typeof Image !== 'undefined') {
       const file = pose === 'idle' ? `${key}.png` : `${key}_${pose}.png`;
       img.src = `/ufo-art/sprites/${file}`;
       hdSpriteCache[`${key}_${pose}`] = img;
+    }
+  }
+  if (ART_MANIFEST.falcao1) {
+    falcaoSpriteImg = new Image();
+    falcaoSpriteImg.src = '/ufo-art/sprites/falcao1.png';
+  }
+  for (const [propKey, enabled] of Object.entries(ART_MANIFEST.props)) {
+    if (enabled) {
+      const img = new Image();
+      img.src = `/ufo-art/sprites/prop_${propKey}.png`;
+      propSpriteCache[propKey] = img;
     }
   }
 }
@@ -450,8 +464,18 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
         if (tile.object === OBJECT.UFO_DOOR_OPEN) {
           drawDiamond(ctx, pos.x, pos.y, tile.visible ? '#1c3e40' : '#112224', '#4dffb8', 1.4);
         } else {
-          const objCanvas = pixelAtlas.getObject(tile.object, tile.visible);
-          ctx.drawImage(objCanvas, pos.x - 32, pos.y + TILE_H - 76);
+          const propImg = propSpriteCache[tile.object];
+          if (propImg && propImg.complete && propImg.naturalWidth > 0) {
+            ctx.save();
+            if (!tile.visible) ctx.globalAlpha = 0.45;
+            const drawH = tile.object === OBJECT.MONOLITH || tile.object === OBJECT.LAMP_POST ? 72 : 56;
+            const drawW = Math.round(drawH * (propImg.naturalWidth / propImg.naturalHeight));
+            ctx.drawImage(propImg, Math.round(pos.x - drawW / 2), Math.round(pos.y + TILE_H - drawH + 4), drawW, drawH);
+            ctx.restore();
+          } else {
+            const objCanvas = pixelAtlas.getObject(tile.object, tile.visible);
+            ctx.drawImage(objCanvas, pos.x - 32, pos.y + TILE_H - 76);
+          }
 
           // Animated pulsing plasma orb above the UFO Power Core or 1962 Monolith glow!
           if (tile.object === OBJECT.UFO_CORE) {
@@ -583,36 +607,37 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
   // Parked Falcão-1 Dropship (2D Isometric Sync on SW LZ edge)
   {
     const ds = gridToIso(0.35, 19.65);
-    ctx.save();
-    ctx.translate(Math.round(ds.x), Math.round(ds.y));
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-    ctx.beginPath();
-    ctx.ellipse(0, 12, 48, 22, -0.35, 0, Math.PI * 2);
-    ctx.fill();
-    // Fuselage body
-    ctx.fillStyle = '#3f4d5e';
-    ctx.beginPath();
-    ctx.moveTo(-36, 4);
-    ctx.lineTo(12, -20);
-    ctx.lineTo(42, -6);
-    ctx.lineTo(-8, 18);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#1d2430';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    // S-94 gold stripe & teal cockpit
-    ctx.fillStyle = '#e6b12e';
-    ctx.fillRect(-16, -2, 26, 4);
-    ctx.fillStyle = '#22b8cf';
-    ctx.fillRect(-26, -6, 14, 7);
-    // Blinking wingtip beacons
-    const blink = Math.sin(time * 0.006) > 0.2;
-    ctx.fillStyle = blink ? '#ff3b30' : '#661a18';
-    ctx.fillRect(-34, 8, 4, 4);
-    ctx.fillStyle = !blink ? '#5cff9d' : '#1b5936';
-    ctx.fillRect(14, -22, 4, 4);
-    ctx.restore();
+    if (falcaoSpriteImg && falcaoSpriteImg.complete && falcaoSpriteImg.naturalWidth > 0) {
+      ctx.drawImage(falcaoSpriteImg, Math.round(ds.x - 86), Math.round(ds.y - 78), 172, 128);
+    } else {
+      ctx.save();
+      ctx.translate(Math.round(ds.x), Math.round(ds.y));
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(0, 12, 48, 22, -0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#3f4d5e';
+      ctx.beginPath();
+      ctx.moveTo(-36, 4);
+      ctx.lineTo(12, -20);
+      ctx.lineTo(42, -6);
+      ctx.lineTo(-8, 18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#1d2430';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#e6b12e';
+      ctx.fillRect(-16, -2, 26, 4);
+      ctx.fillStyle = '#22b8cf';
+      ctx.fillRect(-26, -6, 14, 7);
+      const blink = Math.sin(time * 0.006) > 0.2;
+      ctx.fillStyle = blink ? '#ff3b30' : '#661a18';
+      ctx.fillRect(-34, 8, 4, 4);
+      ctx.fillStyle = !blink ? '#5cff9d' : '#1b5936';
+      ctx.fillRect(14, -22, 4, 4);
+      ctx.restore();
+    }
   }
 
   // PASS 2: Lemomo-style HD-2D Dynamic Night Lighting (Flashlight Cones, UFO Glow, Muzzle Flashes!)

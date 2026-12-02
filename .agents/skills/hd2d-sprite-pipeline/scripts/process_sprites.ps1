@@ -1,12 +1,15 @@
 param(
-    [ValidateSet("single", "sheet2x2")]
+    [ValidateSet("single", "sheet2x2", "grid", "portraits")]
     [string]$Mode = "single",
     [Parameter(Mandatory = $true)]
     [string]$InputPath,
     [string]$OutputPath = "",
     [string]$OutputDir = "",
     [string]$Prefix = "",
-    [int]$Size = 64
+    [int]$Size = 64,
+    [int]$Cols = 2,
+    [int]$Rows = 2,
+    [string[]]$Names = @()
 )
 
 Add-Type -AssemblyName System.Drawing
@@ -288,6 +291,36 @@ public static class HD2DSpriteBaker
             }
         }
     }
+
+    public static string CropPortrait(string srcPath, string dstPath, int rx, int ry, int rw, int rh, int outSize)
+    {
+        using (Bitmap orig = new Bitmap(srcPath))
+        {
+            // Trim 3% border margin to avoid dividing seams between strip panels
+            int padX = Math.Max(2, (int)(rw * 0.03));
+            int padY = Math.Max(2, (int)(rh * 0.03));
+            int sx = Math.Min(orig.Width - 1, rx + padX);
+            int sy = Math.Min(orig.Height - 1, ry + padY);
+            int sw = Math.Max(1, Math.Min(rw - padX * 2, orig.Width - sx));
+            int sh = Math.Max(1, Math.Min(rh - padY * 2, orig.Height - sy));
+
+            // Center-square crop
+            int side = Math.Min(sw, sh);
+            int cx = sx + (sw - side) / 2;
+            int cy = sy + (sh - side) / 2;
+
+            using (Bitmap outBmp = new Bitmap(outSize, outSize, PixelFormat.Format24bppRgb))
+            {
+                using (Graphics g = Graphics.FromImage(outBmp))
+                {
+                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(orig, new Rectangle(0, 0, outSize, outSize), new Rectangle(cx, cy, side, side), GraphicsUnit.Pixel);
+                }
+                outBmp.Save(dstPath, ImageFormat.Jpeg);
+            }
+            return string.Format("OK portrait({0}x{0}) -> {1}x{1}", side, outSize);
+        }
+    }
 }
 "@
 
@@ -301,7 +334,7 @@ if ($Mode -eq "single") {
     $bmp.Dispose()
     $res = [HD2DSpriteBaker]::ProcessRegion($InputPath, $OutputPath, 0, 0, $w, $h, $Size, 1.0)
     Write-Output "$(Split-Path $OutputPath -Leaf): $res"
-} else {
+} elseif ($Mode -eq "sheet2x2") {
     New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
     $bmp = [System.Drawing.Bitmap]::new($InputPath)
     $hw = [int]($bmp.Width / 2)
@@ -318,5 +351,39 @@ if ($Mode -eq "single") {
         $dst = Join-Path $OutputDir $qd.name
         $res = [HD2DSpriteBaker]::ProcessRegion($InputPath, $dst, $qd.x, $qd.y, $hw, $hh, $Size, $qd.hScale)
         Write-Output "$($qd.name): $res"
+    }
+} elseif ($Mode -eq "grid") {
+    New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
+    $bmp = [System.Drawing.Bitmap]::new($InputPath)
+    $cw = [int]($bmp.Width / $Cols)
+    $ch = [int]($bmp.Height / $Rows)
+    $bmp.Dispose()
+    $idx = 0
+    for ($r = 0; $r -lt $Rows; $r++) {
+        for ($c = 0; $c -lt $Cols; $c++) {
+            $baseName = if ($idx -lt $Names.Count) { $Names[$idx] } else { "${Prefix}_${r}_${c}" }
+            $fileName = if ($baseName.EndsWith(".png")) { $baseName } else { "${baseName}.png" }
+            $dst = Join-Path $OutputDir $fileName
+            $res = [HD2DSpriteBaker]::ProcessRegion($InputPath, $dst, $c * $cw, $r * $ch, $cw, $ch, $Size, 1.0)
+            Write-Output "${fileName}: $res"
+            $idx++
+        }
+    }
+} elseif ($Mode -eq "portraits") {
+    New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
+    $bmp = [System.Drawing.Bitmap]::new($InputPath)
+    $cw = [int]($bmp.Width / $Cols)
+    $ch = [int]($bmp.Height / $Rows)
+    $bmp.Dispose()
+    $idx = 0
+    for ($r = 0; $r -lt $Rows; $r++) {
+        for ($c = 0; $c -lt $Cols; $c++) {
+            $baseName = if ($idx -lt $Names.Count) { $Names[$idx] } else { "${Prefix}_${idx}" }
+            $fileName = if ($baseName.EndsWith(".jpg")) { $baseName } else { "${baseName}.jpg" }
+            $dst = Join-Path $OutputDir $fileName
+            $res = [HD2DSpriteBaker]::CropPortrait($InputPath, $dst, $c * $cw, $r * $ch, $cw, $ch, $Size)
+            Write-Output "${fileName}: $res"
+            $idx++
+        }
     }
 }

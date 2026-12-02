@@ -1,4 +1,5 @@
 import React from 'react';
+import { ART_MANIFEST } from '../renderer/artManifest';
 
 export default function MissionModals({
   phase,
@@ -99,7 +100,14 @@ export default function MissionModals({
         <div className="ufo-modal-backdrop">
           <div className="ufo-modal">
             <div className="briefing-hero">
-              <img src="/ufo-art/briefing_crash.jpg" alt="Queda de OVNI na Fazenda" />
+              <img
+                src={
+                  campaignMission?.kind === 'final_bunker' && ART_MANIFEST.covers.bunker
+                    ? '/ufo-art/briefing_bunker.jpg'
+                    : '/ufo-art/briefing_crash.jpg'
+                }
+                alt="Briefing Tático — Setor 94"
+              />
               <div className="briefing-hero-tag">{briefingTag}</div>
             </div>
             <h2>{briefingTitle}</h2>

@@ -1,6 +1,7 @@
 // UFO: SECTOR 94 — HD-2D Pixel-Art Textures & 3D Materials (NearestFilter Crisp Pixels)
 import * as THREE from 'three';
 import { TERRAIN, OBJECT } from '../engine/constants.js';
+import { ART_MANIFEST } from './artManifest.js';
 
 const BAYER4 = [
   [0, 8, 2, 10],
@@ -282,6 +283,7 @@ export class HD2DMaterialLibrary {
   constructor() {
     this.terrainMats = new Map();
     this.objectMats = new Map();
+    this.propSpriteMats = new Map();
     this.unitTextures = new Map();
     this.corpseMats = new Map();
     this.textureLoader = new THREE.TextureLoader();
@@ -430,5 +432,55 @@ export class HD2DMaterialLibrary {
       );
     }
     return this.corpseMats.get(key);
+  }
+
+  getPropSpriteMaterial(objType, visible) {
+    if (!ART_MANIFEST.props[objType]) return null;
+    const key = `prop_${objType}_${visible ? 1 : 0}`;
+    if (!this.propSpriteMats.has(key)) {
+      const tex = this.textureLoader.load(`/ufo-art/sprites/prop_${objType}.png`);
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.generateMipmaps = false;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      this.propSpriteMats.set(
+        key,
+        new THREE.MeshStandardMaterial({
+          map: tex,
+          color: visible ? new THREE.Color('#ffffff') : new THREE.Color('#425066'),
+          alphaTest: 0.45,
+          side: THREE.DoubleSide,
+          roughness: 0.72,
+          metalness: 0.08,
+          emissive:
+            objType === OBJECT.MONOLITH || objType === OBJECT.UFO_CONSOLE
+              ? new THREE.Color('#133b2a')
+              : new THREE.Color('#0c121c'),
+          emissiveIntensity: visible ? 0.55 : 0.15,
+        })
+      );
+    }
+    return this.propSpriteMats.get(key);
+  }
+
+  getDropshipSpriteMaterial() {
+    if (!ART_MANIFEST.falcao1) return null;
+    if (!this.dropshipSpriteMat) {
+      const tex = this.textureLoader.load('/ufo-art/sprites/falcao1.png');
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.generateMipmaps = false;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      this.dropshipSpriteMat = new THREE.MeshStandardMaterial({
+        map: tex,
+        alphaTest: 0.45,
+        side: THREE.DoubleSide,
+        roughness: 0.65,
+        metalness: 0.15,
+        emissive: new THREE.Color('#0e1a26'),
+        emissiveIntensity: 0.45,
+      });
+    }
+    return this.dropshipSpriteMat;
   }
 }

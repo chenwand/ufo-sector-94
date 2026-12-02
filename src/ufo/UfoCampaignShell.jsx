@@ -17,6 +17,7 @@ import {
 } from './campaign/campaignState';
 import HQScreen from './components/HQScreen';
 import UfoGame from './UfoGame';
+import { ART_MANIFEST } from './renderer/artManifest';
 import { sfx } from './audio/sfx';
 import { music } from './audio/music';
 import './UfoGame.css';
@@ -212,7 +213,10 @@ export default function UfoCampaignShell({ onSwitchGame }) {
     <div className="hq-shell" style={{ justifyContent: 'center', alignItems: 'center', padding: '18px' }}>
       <div className="ufo-modal" style={{ width: '610px', maxWidth: '96vw' }}>
         <div className="briefing-hero">
-          <img src="/ufo-art/briefing_crash.jpg" alt="UFO: Sector 94 — Divisão S-94" />
+          <img
+            src={ART_MANIFEST.covers.title ? '/ufo-art/cover_title.jpg' : '/ufo-art/briefing_crash.jpg'}
+            alt="UFO: Sector 94 — Divisão S-94"
+          />
           <div className="briefing-hero-tag">OUTUBRO DE 1994 // ZONA DE QUARENTENA</div>
         </div>
 

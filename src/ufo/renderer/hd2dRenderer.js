@@ -181,6 +181,21 @@ export class HD2DRenderer {
 
   // Iconic 1994 X-COM Skyranger / Falcão-1 VTOL Dropship parked on SW LZ edge!
   setupDropship() {
+    const spriteMat = this.mats.getDropshipSpriteMaterial();
+    if (spriteMat) {
+      const grp = new THREE.Group();
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 3.3), spriteMat);
+      plane.position.y = 1.55;
+      plane.castShadow = true;
+      plane.receiveShadow = true;
+      grp.add(plane);
+      grp.position.set(0.5, 0, 19.3);
+      this.dropshipBillboard = plane;
+      this.dropshipGroup = grp;
+      this.scene.add(grp);
+      return;
+    }
+
     const grp = new THREE.Group();
     const hullTex = createDropshipHullTexture();
     const hullMat = new THREE.MeshStandardMaterial({
@@ -494,6 +509,25 @@ export class HD2DRenderer {
 
   // Build 3D diorama geometry for a given map object type
   createObjectMesh(objType, visible) {
+    // Use bespoke pixel-art billboard when available in ART_MANIFEST!
+    const propMat = this.mats.getPropSpriteMaterial(objType, visible);
+    if (propMat) {
+      const dim =
+        objType === OBJECT.MONOLITH
+          ? [1.55, 2.35]
+          : objType === OBJECT.LAMP_POST
+          ? [1.3, 2.25]
+          : objType === OBJECT.CAR || objType === OBJECT.TRACTOR
+          ? [1.45, 1.35]
+          : [1.15, 1.15];
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(dim[0], dim[1]), propMat);
+      mesh.position.y = dim[1] * 0.47;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.userData.isBillboard = true;
+      return mesh;
+    }
+
     const mat = this.mats.getObjectMaterial(objType, visible);
     let obj;
 
@@ -1124,6 +1158,14 @@ export class HD2DRenderer {
     }
     for (const tMat of this.dropshipThrusters) {
       tMat.opacity = 0.45 + Math.sin(time * 0.015) * 0.22;
+    }
+    if (this.dropshipBillboard) {
+      this.dropshipBillboard.rotation.y = this.camYaw;
+    }
+    for (const entry of this.objectMap.values()) {
+      if (entry.mesh?.userData?.isBillboard) {
+        entry.mesh.rotation.y = this.camYaw;
+      }
     }
 
     const sel = units.find((u) => u.id === selectedUnitId && u.alive);
