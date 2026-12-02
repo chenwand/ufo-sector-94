@@ -40,17 +40,20 @@ export function generateCrashSiteMission(seed = Date.now(), options = {}) {
   const {
     customSquad = null,
     missionKind = 'crash_site', // 'crash_site' | 'landed_ufo' | 'final_bunker'
+    biome: rawBiome = null,
     alienCount = 6,
     accuracyBonus = 0,
     fromInterception = false,
   } = options;
+  const biome = rawBiome || (missionKind === 'final_bunker' ? 'bunker_1962' : 'farm_night');
   const rng = mulberry32(seed);
   const grid = [];
 
+  const baseTerrain = biome === 'bunker_1962' ? TERRAIN.CONCRETE : TERRAIN.GRASS;
   for (let y = 0; y < MAP_SIZE; y++) {
     const row = [];
     for (let x = 0; x < MAP_SIZE; x++) {
-      row.push(createTile(TERRAIN.GRASS, OBJECT.NONE, Math.floor(rng() * 4)));
+      row.push(createTile(baseTerrain, OBJECT.NONE, Math.floor(rng() * 4)));
     }
     grid.push(row);
   }
@@ -67,53 +70,125 @@ export function generateCrashSiteMission(seed = Date.now(), options = {}) {
     }
   };
 
-  // 1. Dirt farm road cutting from South-West to East
-  for (let x = 1; x < MAP_SIZE - 1; x++) {
-    const roadY = 12 + Math.round(Math.sin(x * 0.35) * 1.1);
-    setTile(x, roadY, TERRAIN.DIRT, null);
-    setTile(x, roadY + 1, TERRAIN.DIRT, null);
-  }
-
-  // 2. Skyranger LZ (Bottom-Left: x: 1..5, y: 16..20)
-  for (let y = 16; y <= 20; y++) {
-    for (let x = 1; x <= 5; x++) {
-      const isPad = x >= 2 && x <= 4 && y >= 17 && y <= 19;
-      setTile(x, y, isPad ? TERRAIN.SKYRANGER : TERRAIN.DIRT, OBJECT.NONE);
+  // 1. Roads / Corridors by biome
+  if (biome === 'blackout_town') {
+    // Wide 1994 dark asphalt crossroads + concrete sidewalks
+    for (let x = 0; x < MAP_SIZE; x++) {
+      setTile(x, 10, TERRAIN.CONCRETE, null);
+      setTile(x, 11, TERRAIN.ASPHALT, null);
+      setTile(x, 12, TERRAIN.ASPHALT, null);
+      setTile(x, 13, TERRAIN.ASPHALT, null);
+      setTile(x, 14, TERRAIN.CONCRETE, null);
+    }
+    for (let y = 0; y < MAP_SIZE; y++) {
+      setTile(9, y, TERRAIN.ASPHALT, null);
+      setTile(10, y, TERRAIN.ASPHALT, null);
+    }
+  } else if (biome === 'bunker_1962') {
+    // Cold War subterranean access corridor in dark asphalt/concrete
+    for (let x = 1; x < MAP_SIZE - 1; x++) {
+      setTile(x, 12, TERRAIN.ASPHALT, null);
+      setTile(x, 13, TERRAIN.ASPHALT, null);
+    }
+  } else {
+    // Dirt farm road cutting from South-West to East
+    for (let x = 1; x < MAP_SIZE - 1; x++) {
+      const roadY = 12 + Math.round(Math.sin(x * 0.35) * 1.1);
+      setTile(x, roadY, TERRAIN.DIRT, null);
+      setTile(x, roadY + 1, TERRAIN.DIRT, null);
     }
   }
 
-  // 3. Old Wooden Barn (Top-Left: x: 2..7, y: 3..8)
+  // 2. Dropship Falcão-1 LZ (Bottom-Left: x: 1..5, y: 16..20)
+  for (let y = 16; y <= 20; y++) {
+    for (let x = 1; x <= 5; x++) {
+      const isPad = x >= 2 && x <= 4 && y >= 17 && y <= 19;
+      setTile(
+        x,
+        y,
+        isPad ? TERRAIN.SKYRANGER : biome === 'farm_night' ? TERRAIN.DIRT : TERRAIN.CONCRETE,
+        OBJECT.NONE
+      );
+    }
+  }
+  // Supply crate near LZ edge
+  setTile(5, 19, null, OBJECT.CRATE);
+
+  // 3. Top-Left Building (Barn in farm, Store/Post in blackout_town, Guard Bunker in bunker_1962)
+  const bldgFloor = biome === 'farm_night' ? TERRAIN.WOOD_FLOOR : TERRAIN.CONCRETE;
+  const bldgWall = biome === 'bunker_1962' ? OBJECT.WALL_STONE : OBJECT.WALL_BARN;
   for (let y = 3; y <= 8; y++) {
     for (let x = 2; x <= 7; x++) {
       const isEdge = x === 2 || x === 7 || y === 3 || y === 8;
       const isDoor = (x === 5 && y === 8) || (x === 7 && y === 5);
       if (isEdge && !isDoor) {
-        setTile(x, y, TERRAIN.WOOD_FLOOR, OBJECT.WALL_BARN);
+        setTile(x, y, bldgFloor, bldgWall);
       } else {
-        setTile(x, y, TERRAIN.WOOD_FLOOR, OBJECT.NONE);
+        setTile(x, y, bldgFloor, OBJECT.NONE);
       }
     }
   }
-  // Hay bales inside/outside barn
-  setTile(3, 4, TERRAIN.WOOD_FLOOR, OBJECT.HAY_BALE);
-  setTile(4, 4, TERRAIN.WOOD_FLOOR, OBJECT.HAY_BALE);
-  setTile(8, 7, TERRAIN.GRASS, OBJECT.HAY_BALE);
-  setTile(8, 8, TERRAIN.GRASS, OBJECT.HAY_BALE);
+  if (biome === 'farm_night') {
+    setTile(3, 4, TERRAIN.WOOD_FLOOR, OBJECT.HAY_BALE);
+    setTile(4, 4, TERRAIN.WOOD_FLOOR, OBJECT.HAY_BALE);
+    setTile(8, 7, TERRAIN.GRASS, OBJECT.HAY_BALE);
+    setTile(8, 8, TERRAIN.GRASS, OBJECT.HAY_BALE);
+  } else {
+    setTile(3, 4, TERRAIN.CONCRETE, OBJECT.CRATE);
+    setTile(4, 4, TERRAIN.CONCRETE, OBJECT.CRATE);
+    setTile(8, 7, null, OBJECT.CRATE);
+  }
 
-  // 4. Farm stone walls & wooden fences (tactical cover across center)
-  for (let x = 2; x <= 9; x++) {
-    if (x !== 5 && x !== 6) setTile(x, 11, null, OBJECT.FENCE);
+  // 4. Tactical Cover & Biome Hero Props across center
+  if (biome === 'blackout_town') {
+    // Urban curbs, parked 1994 vehicles, crates & street lamps
+    setTile(7, 12, TERRAIN.ASPHALT, OBJECT.CAR);
+    setTile(13, 13, TERRAIN.ASPHALT, OBJECT.CAR);
+    setTile(10, 7, TERRAIN.ASPHALT, OBJECT.CAR);
+    setTile(8, 10, TERRAIN.CONCRETE, OBJECT.LAMP_POST);
+    setTile(12, 10, TERRAIN.CONCRETE, OBJECT.LAMP_POST);
+    setTile(6, 14, TERRAIN.CONCRETE, OBJECT.LAMP_POST);
+    setTile(14, 14, TERRAIN.CONCRETE, OBJECT.LAMP_POST);
+    setTile(8, 16, TERRAIN.CONCRETE, OBJECT.CRATE);
+    setTile(11, 15, TERRAIN.CONCRETE, OBJECT.WALL_STONE);
+    setTile(12, 15, TERRAIN.CONCRETE, OBJECT.WALL_STONE);
+    setTile(12, 8, TERRAIN.CONCRETE, OBJECT.CRATE);
+  } else if (biome === 'bunker_1962') {
+    // Military concrete barricades, supply crates & floodlights
+    for (let x = 3; x <= 8; x++) {
+      if (x !== 5 && x !== 6) setTile(x, 11, TERRAIN.CONCRETE, OBJECT.WALL_STONE);
+    }
+    for (let y = 14; y <= 18; y++) {
+      if (y !== 16) setTile(8, y, TERRAIN.CONCRETE, OBJECT.WALL_STONE);
+    }
+    setTile(9, 15, TERRAIN.CONCRETE, OBJECT.CRATE);
+    setTile(10, 15, TERRAIN.CONCRETE, OBJECT.CRATE);
+    setTile(12, 15, TERRAIN.CONCRETE, OBJECT.WALL_STONE);
+    setTile(10, 8, TERRAIN.CONCRETE, OBJECT.WALL_STONE);
+    setTile(11, 8, TERRAIN.CONCRETE, OBJECT.CRATE);
+    setTile(8, 9, TERRAIN.CONCRETE, OBJECT.LAMP_POST);
+    setTile(12, 11, TERRAIN.CONCRETE, OBJECT.LAMP_POST);
+    setTile(6, 15, TERRAIN.CONCRETE, OBJECT.LAMP_POST);
+    setTile(11, 5, TERRAIN.CONCRETE, OBJECT.LAMP_POST);
+  } else {
+    // Classic farm stone walls, wooden fences, tractor & yard lamps
+    for (let x = 2; x <= 9; x++) {
+      if (x !== 5 && x !== 6) setTile(x, 11, null, OBJECT.FENCE);
+    }
+    for (let y = 14; y <= 18; y++) {
+      if (y !== 16) setTile(8, y, null, OBJECT.WALL_STONE);
+    }
+    for (let x = 9; x <= 13; x++) {
+      if (x !== 11) setTile(x, 15, null, OBJECT.WALL_STONE);
+    }
+    setTile(10, 8, null, OBJECT.WALL_STONE);
+    setTile(11, 8, null, OBJECT.WALL_STONE);
+    setTile(11, 9, null, OBJECT.HAY_BALE);
+    // Hero farm props: red tractor + barn yard lamp & road lamp
+    setTile(9, 13, TERRAIN.DIRT, OBJECT.TRACTOR);
+    setTile(8, 9, TERRAIN.GRASS, OBJECT.LAMP_POST);
+    setTile(6, 15, TERRAIN.DIRT, OBJECT.LAMP_POST);
   }
-  for (let y = 14; y <= 18; y++) {
-    if (y !== 16) setTile(8, y, null, OBJECT.WALL_STONE);
-  }
-  for (let x = 9; x <= 13; x++) {
-    if (x !== 11) setTile(x, 15, null, OBJECT.WALL_STONE);
-  }
-  // Low stone cover near center orchard
-  setTile(10, 8, null, OBJECT.WALL_STONE);
-  setTile(11, 8, null, OBJECT.WALL_STONE);
-  setTile(11, 9, null, OBJECT.HAY_BALE);
 
   // 5. Crashed Alien Scout UFO (Top-Right: center at x=16, y=6)
   // Scorch crash skid marks approaching from East/South-East
@@ -153,8 +228,15 @@ export function generateCrashSiteMission(seed = Date.now(), options = {}) {
       }
     }
   }
-  // Glowing alien power core in the center of the saucer
-  setTile(16, 6, TERRAIN.UFO_FLOOR, OBJECT.UFO_CORE);
+  // Centerpiece inside saucer / inner chamber: Glowing Power Core or the 1962 Emerald Monolith!
+  setTile(16, 6, TERRAIN.UFO_FLOOR, biome === 'bunker_1962' ? OBJECT.MONOLITH : OBJECT.UFO_CORE);
+  // Glowing alien consoles inside the saucer for interior cover & HD-2D detail
+  setTile(15, 7, TERRAIN.UFO_FLOOR, OBJECT.UFO_CONSOLE);
+  setTile(17, 7, TERRAIN.UFO_FLOOR, OBJECT.UFO_CONSOLE);
+  if (biome === 'bunker_1962') {
+    setTile(15, 4, TERRAIN.UFO_FLOOR, OBJECT.UFO_CONSOLE);
+    setTile(17, 4, TERRAIN.UFO_FLOOR, OBJECT.UFO_CONSOLE);
+  }
 
   // Atmospheric UFO crash site fires & rising smoke plumes!
   const crashFires =
@@ -181,16 +263,25 @@ export function generateCrashSiteMission(seed = Date.now(), options = {}) {
     }
   }
 
-  // 6. Scatter trees & hay bales in open areas (avoiding LZ, barn, road, UFO)
-  const treeCandidates = [
+  // 6. Scatter biome-appropriate props in open areas (avoiding LZ, building, roads, UFO)
+  const scatterCandidates = [
     [1, 1], [3, 1], [9, 2], [10, 3], [11, 5],
     [1, 10], [1, 14], [12, 11], [14, 14], [15, 16],
     [18, 13], [19, 15], [17, 18], [13, 19], [10, 19],
     [20, 11], [20, 18], [7, 19], [11, 17],
   ];
-  for (const [tx, ty] of treeCandidates) {
+  for (const [tx, ty] of scatterCandidates) {
     const t = grid[ty]?.[tx];
-    if (t && t.terrain === TERRAIN.GRASS && t.object === OBJECT.NONE && rng() < 0.72) {
+    if (!t || t.object !== OBJECT.NONE) continue;
+    if (biome === 'bunker_1962') {
+      if (t.terrain === TERRAIN.CONCRETE && rng() < 0.42) {
+        setTile(tx, ty, null, rng() < 0.65 ? OBJECT.CRATE : OBJECT.WALL_STONE);
+      }
+    } else if (biome === 'blackout_town') {
+      if (t.terrain === TERRAIN.GRASS && rng() < 0.58) {
+        setTile(tx, ty, null, rng() < 0.72 ? OBJECT.TREE : OBJECT.CRATE);
+      }
+    } else if (t.terrain === TERRAIN.GRASS && rng() < 0.72) {
       setTile(tx, ty, null, rng() < 0.8 ? OBJECT.TREE : OBJECT.HAY_BALE);
     }
   }
@@ -297,6 +388,7 @@ export function generateCrashSiteMission(seed = Date.now(), options = {}) {
 
   return {
     seed,
+    biome,
     grid,
     units,
     turn: 1,

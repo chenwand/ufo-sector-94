@@ -6,7 +6,7 @@ import {
   GRENADE_SPEC,
   FLARE_SPEC,
 } from '../engine/constants.js';
-import { HD2DMaterialLibrary } from './hd2dTextures.js';
+import { HD2DMaterialLibrary, createDropshipHullTexture } from './hd2dTextures.js';
 import { HD2DVfxSystem } from './hd2dVfx.js';
 import { getTileCoverInfo } from '../engine/visibility.js';
 
@@ -95,9 +95,14 @@ export class HD2DRenderer {
     this.smokeMap = new Map();
     this.ufoCoreOrb = null;
     this.ufoCoreRing = null;
+    this.monolithRing = null;
+    this.dropshipBeacons = [];
+    this.dropshipThrusters = [];
+    this.activeBiome = null;
 
     this.setupLights();
     this.setupGroundGrid();
+    this.setupDropship();
     this.setupAtmosphereParticles();
     this.setupTacticalIndicators();
     this.setupCombatFXPool();
@@ -163,6 +168,116 @@ export class HD2DRenderer {
     this.fxLight = new THREE.PointLight(0xffcc66, 0, 12, 1.4);
     this.fxLight.position.set(10, 2, 10);
     this.scene.add(this.fxLight);
+
+    // Pooled warm sodium-vapor Street / Farm Lamp Lights (zero per-frame allocations!)
+    this.lampLights = [];
+    for (let i = 0; i < 4; i++) {
+      const l = new THREE.PointLight(0xffbf66, 0, 7.2, 1.5);
+      l.position.set(0, 2.2, 0);
+      this.scene.add(l);
+      this.lampLights.push(l);
+    }
+  }
+
+  // Iconic 1994 X-COM Skyranger / Falcão-1 VTOL Dropship parked on SW LZ edge!
+  setupDropship() {
+    const grp = new THREE.Group();
+    const hullTex = createDropshipHullTexture();
+    const hullMat = new THREE.MeshStandardMaterial({
+      map: hullTex,
+      roughness: 0.48,
+      metalness: 0.45,
+    });
+    const darkMat = new THREE.MeshStandardMaterial({
+      color: 0x1e2530,
+      roughness: 0.65,
+      metalness: 0.55,
+    });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x22b8cf,
+      emissive: 0x15aabf,
+      emissiveIntensity: 0.85,
+      roughness: 0.18,
+      metalness: 0.3,
+    });
+    const hazardMat = new THREE.MeshStandardMaterial({
+      color: 0xe6b12e,
+      roughness: 0.6,
+    });
+
+    // Main fuselage hull (sits on landing skids above LZ)
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.92, 3.3), hullMat);
+    body.position.set(0, 0.72, 0);
+    body.castShadow = true;
+    body.receiveShadow = true;
+    grp.add(body);
+
+    // Angled armored nose & glowing cockpit canopy
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.68, 0.95), hullMat);
+    nose.position.set(0, 0.62, -1.95);
+    nose.castShadow = true;
+    grp.add(nose);
+
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.36, 0.78), glassMat);
+    canopy.position.set(0, 0.94, -1.58);
+    canopy.rotation.x = 0.25;
+    grp.add(canopy);
+
+    // Swept stubby wings
+    const wings = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.14, 1.15), darkMat);
+    wings.position.set(0, 0.86, 0.15);
+    wings.castShadow = true;
+    grp.add(wings);
+
+    // Twin VTOL thruster nacelles + subtle idle glow rings
+    for (const side of [-1, 1]) {
+      const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.95, 8), darkMat);
+      pod.position.set(side * 1.45, 0.82, 0.2);
+      pod.rotation.x = Math.PI * 0.12;
+      pod.castShadow = true;
+      grp.add(pod);
+
+      const exhaustMat = new THREE.MeshBasicMaterial({ color: 0xffaa38, transparent: true, opacity: 0.7 });
+      const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.12, 0.22, 8), exhaustMat);
+      exhaust.position.set(side * 1.45, 0.3, 0.32);
+      grp.add(exhaust);
+      this.dropshipThrusters.push(exhaustMat);
+
+      // Wingtip navigation beacon (red port, green starboard)
+      const bMat = new THREE.MeshBasicMaterial({ color: side < 0 ? 0xff3b30 : 0x5cff9d });
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), bMat);
+      beacon.position.set(side * 1.82, 0.96, 0.15);
+      grp.add(beacon);
+      this.dropshipBeacons.push({ mat: bMat, phase: side < 0 ? 0 : Math.PI });
+
+      // Twin tail fins
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.78, 0.65), hullMat);
+      fin.position.set(side * 0.68, 1.38, 1.25);
+      fin.castShadow = true;
+      grp.add(fin);
+
+      // Landing gear skids
+      const skid = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 2.2), darkMat);
+      skid.position.set(side * 0.72, 0.08, -0.1);
+      grp.add(skid);
+    }
+
+    // Lowered rear boarding ramp pointing right toward the X-COM squad!
+    const ramp = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.1, 1.05), darkMat);
+    ramp.position.set(0, 0.22, 1.98);
+    ramp.rotation.x = 0.24;
+    ramp.receiveShadow = true;
+    grp.add(ramp);
+
+    const rampTrim = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 0.14), hazardMat);
+    rampTrim.position.set(0, 0.11, 2.44);
+    grp.add(rampTrim);
+
+    // Park Falcão-1 cleanly on the SW edge of the LZ pad facing SW so rear ramp opens NE onto (2,18)!
+    grp.position.set(0.35, 0, 19.65);
+    grp.rotation.y = Math.PI * 0.25;
+    this.dropshipGroup = grp;
+    this.scene.add(grp);
   }
 
   setupGroundGrid() {
@@ -515,6 +630,136 @@ export class HD2DRenderer {
       this.ufoCoreOrb = orb;
       this.ufoCoreRing = ring;
       obj = grp;
+    } else if (objType === OBJECT.UFO_CONSOLE) {
+      const grp = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.54, 0.56), mat);
+      base.position.y = 0.27;
+      base.castShadow = true;
+      base.receiveShadow = true;
+      grp.add(base);
+      const screen = new THREE.Mesh(
+        new THREE.BoxGeometry(0.68, 0.42, 0.08),
+        new THREE.MeshStandardMaterial({
+          color: visible ? 0x38f0d8 : 0x1a4242,
+          emissive: 0x2ef2c8,
+          emissiveIntensity: visible ? 1.45 : 0.2,
+          roughness: 0.25,
+        })
+      );
+      screen.position.set(0, 0.72, -0.08);
+      screen.rotation.x = -0.35;
+      grp.add(screen);
+      obj = grp;
+    } else if (objType === OBJECT.CRATE) {
+      const grp = new THREE.Group();
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.62, 0.74), mat);
+      box.position.y = 0.31;
+      box.castShadow = true;
+      box.receiveShadow = true;
+      grp.add(box);
+      const lid = new THREE.Mesh(
+        new THREE.BoxGeometry(0.78, 0.08, 0.78),
+        new THREE.MeshStandardMaterial({ color: visible ? 0x36422d : 0x1b2117, roughness: 0.85 })
+      );
+      lid.position.y = 0.64;
+      grp.add(lid);
+      obj = grp;
+    } else if (objType === OBJECT.TRACTOR) {
+      const grp = new THREE.Group();
+      const darkRubber = new THREE.MeshStandardMaterial({ color: visible ? 0x1a1d22 : 0x0e1014, roughness: 0.92 });
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.46, 0.54), mat);
+      hood.position.set(0.08, 0.48, 0);
+      hood.castShadow = true;
+      grp.add(hood);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.58), mat);
+      cab.position.set(-0.22, 0.78, 0);
+      cab.castShadow = true;
+      grp.add(cab);
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.48, 6), darkRubber);
+      pipe.position.set(0.32, 0.88, 0.12);
+      grp.add(pipe);
+      // Big rear farm wheels + smaller front wheels
+      for (const s of [-1, 1]) {
+        const rearW = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.14, 10), darkRubber);
+        rearW.rotation.x = Math.PI / 2;
+        rearW.position.set(-0.22, 0.28, s * 0.34);
+        rearW.castShadow = true;
+        grp.add(rearW);
+        const frontW = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.12, 8), darkRubber);
+        frontW.rotation.x = Math.PI / 2;
+        frontW.position.set(0.34, 0.17, s * 0.28);
+        grp.add(frontW);
+      }
+      obj = grp;
+    } else if (objType === OBJECT.CAR) {
+      const grp = new THREE.Group();
+      const darkRubber = new THREE.MeshStandardMaterial({ color: 0x16191f, roughness: 0.9 });
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.34, 0.64), mat);
+      chassis.position.y = 0.28;
+      chassis.castShadow = true;
+      chassis.receiveShadow = true;
+      grp.add(chassis);
+      const cabin = new THREE.Mesh(
+        new THREE.BoxGeometry(0.52, 0.28, 0.56),
+        new THREE.MeshStandardMaterial({ color: visible ? 0x26384d : 0x141e29, roughness: 0.35 })
+      );
+      cabin.position.set(-0.04, 0.56, 0);
+      cabin.castShadow = true;
+      grp.add(cabin);
+      // Subtle 1994 patrol car roof beacon + headlights
+      const lightbar = new THREE.Mesh(
+        new THREE.BoxGeometry(0.1, 0.08, 0.36),
+        new THREE.MeshBasicMaterial({ color: visible ? 0xff4d4f : 0x451a1b })
+      );
+      lightbar.position.set(-0.04, 0.74, 0);
+      grp.add(lightbar);
+      for (const sx of [-0.3, 0.3]) {
+        for (const sz of [-0.32, 0.32]) {
+          const w = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.08, 8), darkRubber);
+          w.rotation.x = Math.PI / 2;
+          w.position.set(sx, 0.13, sz);
+          grp.add(w);
+        }
+      }
+      obj = grp;
+    } else if (objType === OBJECT.LAMP_POST) {
+      const grp = new THREE.Group();
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.08, 2.05, 6), mat);
+      pole.position.y = 1.025;
+      pole.castShadow = true;
+      grp.add(pole);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.06, 0.06), mat);
+      arm.position.set(0.18, 2.02, 0);
+      grp.add(arm);
+      const bulb = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, 0.12, 0.16),
+        new THREE.MeshBasicMaterial({ color: visible ? 0xffd27d : 0x5c4b2d })
+      );
+      bulb.position.set(0.36, 1.96, 0);
+      grp.add(bulb);
+      obj = grp;
+    } else if (objType === OBJECT.MONOLITH) {
+      const grp = new THREE.Group();
+      const plinth = new THREE.Mesh(
+        new THREE.BoxGeometry(0.92, 0.24, 0.92),
+        new THREE.MeshStandardMaterial({ color: visible ? 0x2b3642 : 0x161c24, roughness: 0.7 })
+      );
+      plinth.position.y = 0.12;
+      grp.add(plinth);
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(0.56, 2.15, 0.34), mat);
+      slab.position.y = 1.28;
+      slab.castShadow = true;
+      slab.receiveShadow = true;
+      grp.add(slab);
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.54, 0.035, 8, 24),
+        new THREE.MeshBasicMaterial({ color: visible ? 0x5cff9d : 0x1b4d31 })
+      );
+      ring.position.y = 1.38;
+      ring.rotation.x = Math.PI / 2.4;
+      grp.add(ring);
+      this.monolithRing = ring;
+      obj = grp;
     } else if (objType === OBJECT.RUBBLE) {
       const grp = new THREE.Group();
       const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.26), mat);
@@ -637,9 +882,26 @@ export class HD2DRenderer {
     );
     this.camera.lookAt(this.camTarget.x + sh.x * 0.5, 0.25 + sh.y * 0.5, this.camTarget.z + sh.z * 0.5);
 
+    // Biome atmospheric tinting (only updates when biome changes)
+    const biome = state.biome || 'farm_night';
+    if (this.activeBiome !== biome) {
+      this.activeBiome = biome;
+      if (biome === 'bunker_1962') {
+        this.scene.background.setHex(0x050e0e);
+        this.scene.fog.color.setHex(0x061212);
+      } else if (biome === 'blackout_town') {
+        this.scene.background.setHex(0x090c16);
+        this.scene.fog.color.setHex(0x0a0f1c);
+      } else {
+        this.scene.background.setHex(0x070b14);
+        this.scene.fog.color.setHex(0x080d18);
+      }
+    }
+
     // 1. Sync Ground Tiles, 3D Objects, Corpses, Smoke
     let ufoCoreVisible = false;
     let ufoCoreAlive = false;
+    let lampSlot = 0;
 
     for (let y = 0; y < MAP_SIZE; y++) {
       for (let x = 0; x < MAP_SIZE; x++) {
@@ -661,9 +923,14 @@ export class HD2DRenderer {
         const wantObj = tile.explored && tile.object !== OBJECT.NONE;
         const objSig = wantObj ? `${tile.object}_${tile.visible ? 1 : 0}` : 'none';
         const existing = this.objectMap.get(key);
-        if (tile.object === OBJECT.UFO_CORE) {
+        if (tile.object === OBJECT.UFO_CORE || tile.object === OBJECT.MONOLITH) {
           ufoCoreAlive = true;
           if (tile.visible) ufoCoreVisible = true;
+        }
+        if (tile.object === OBJECT.LAMP_POST && tile.explored && lampSlot < this.lampLights.length) {
+          const l = this.lampLights[lampSlot++];
+          l.position.set(x + 0.3, 2.1, y);
+          l.intensity = tile.visible ? 3.2 + Math.sin(time * 0.008 + x) * 0.25 : 0.7;
         }
 
         if (!existing || existing.sig !== objSig) {
@@ -811,10 +1078,15 @@ export class HD2DRenderer {
       }
     }
 
-    // 3. Animate Dynamic Lights, UFO Reactor & Atmospheric Particles
+    // Turn off any unused pooled lamp lights
+    for (let i = lampSlot; i < this.lampLights.length; i++) {
+      this.lampLights[i].intensity = 0;
+    }
+
+    // 3. Animate Dynamic Lights, UFO Reactor / Monolith, Falcão-1 Beacons & Particles
     this.lzLight.intensity = 4.0 + Math.sin(time * 0.004) * 0.9;
     this.ufoLight.intensity = ufoCoreAlive
-      ? (ufoCoreVisible ? 7.5 : 2.2) + Math.sin(time * 0.006) * 1.6
+      ? (ufoCoreVisible ? (biome === 'bunker_1962' ? 9.5 : 7.5) : 2.2) + Math.sin(time * 0.006) * 1.6
       : 0;
     if (this.ufoCoreOrb) {
       this.ufoCoreOrb.rotation.y = time * 0.0018;
@@ -822,6 +1094,18 @@ export class HD2DRenderer {
     }
     if (this.ufoCoreRing) {
       this.ufoCoreRing.rotation.z = time * 0.0025;
+    }
+    if (this.monolithRing) {
+      this.monolithRing.rotation.z = -time * 0.0022;
+      this.monolithRing.position.y = 1.38 + Math.sin(time * 0.003) * 0.1;
+    }
+    for (const b of this.dropshipBeacons) {
+      const blink = Math.sin(time * 0.006 + b.phase) > 0.25;
+      b.mat.opacity = blink ? 1 : 0.2;
+      b.mat.transparent = true;
+    }
+    for (const tMat of this.dropshipThrusters) {
+      tMat.opacity = 0.45 + Math.sin(time * 0.015) * 0.22;
     }
 
     const sel = units.find((u) => u.id === selectedUnitId && u.alive);

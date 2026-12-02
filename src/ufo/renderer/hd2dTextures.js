@@ -73,6 +73,17 @@ function createTerrainCanvas(terrain, variant) {
           const d = Math.hypot(x - 7.5, y - 7.5) / 8;
           if (d < 0.55) col = n > 0.92 ? '#ff6b2b' : b > 0.5 ? '#18161a' : '#232024';
           else col = b > 0.5 ? '#2d2829' : '#3b3330';
+        } else if (terrain === TERRAIN.ASPHALT) {
+          const isDash = variant === 0 && y === 7 && x >= 3 && x <= 11;
+          if (isDash) col = '#c9a638';
+          else if (n > 0.92) col = '#3c434f';
+          else col = b > 0.5 ? '#252a33' : '#1d222a';
+        } else if (terrain === TERRAIN.CONCRETE) {
+          const seam = x === 0 || y === 0 || (x === 8 && y % 2 === 0);
+          if (seam) col = '#252c36';
+          else if (n > 0.93) col = '#5c6673';
+          else if (n < 0.06) col = '#323a45';
+          else col = b > 0.5 ? '#48525e' : '#3d4652';
         }
 
         ctx.fillStyle = col;
@@ -114,6 +125,36 @@ function createWallCanvas(kind) {
           if (x >= 6 && x <= 9 && y >= 2 && y <= 13) col = '#4dff9a';
           else if (y % 4 === 0) col = '#1b3636';
           else col = b > 0.5 ? '#3d7070' : '#2c5454';
+        } else if (kind === OBJECT.UFO_CONSOLE) {
+          if (x >= 3 && x <= 12 && y >= 3 && y <= 8) {
+            col = (x + y) % 3 === 0 ? '#5cff9d' : '#22b8cf';
+          } else if (y === 11 && x % 2 === 0) col = '#ffd43b';
+          else col = b > 0.5 ? '#435166' : '#303b4d';
+        } else if (kind === OBJECT.CRATE) {
+          const border = x <= 1 || x >= 14 || y <= 1 || y >= 14;
+          const stripe = y === 7 || y === 8;
+          if (border) col = '#2b3324';
+          else if (stripe && x > 3 && x < 12) col = '#d9a426';
+          else col = b > 0.5 ? '#556646' : '#46543a';
+        } else if (kind === OBJECT.TRACTOR) {
+          const grill = y >= 10 && x >= 4 && x <= 11 && x % 2 === 0;
+          if (grill) col = '#1c1f24';
+          else if (y === 3) col = '#e6c24c';
+          else col = b > 0.5 ? '#b82e25' : '#96221b';
+        } else if (kind === OBJECT.CAR) {
+          if (y === 7 || y === 8) col = '#d9e2ec';
+          else if (y < 4) col = '#1a2533';
+          else col = b > 0.5 ? '#31445c' : '#26354a';
+        } else if (kind === OBJECT.LAMP_POST) {
+          col = b > 0.5 ? '#48525e' : '#323a45';
+        } else if (kind === OBJECT.MONOLITH) {
+          const glyph =
+            (x === 7 || x === 8) && y >= 2 && y <= 13
+              ? (y % 3 !== 0)
+              : (y === 5 || y === 10) && x >= 4 && x <= 11;
+          if (glyph) col = '#4dff9a';
+          else if (x === 0 || x === 15) col = '#1d2730';
+          else col = b > 0.5 ? '#121821' : '#0b0f17';
         } else if (kind === OBJECT.RUBBLE) {
           col = n > 0.6 ? '#6b6770' : n > 0.25 ? '#4a474f' : '#2e2b30';
         }
@@ -138,8 +179,33 @@ function createUfoEmissiveCanvas(kind) {
     } else if (kind === TERRAIN.UFO_FLOOR) {
       ctx.fillStyle = '#1b7a7a';
       ctx.fillRect(7, 4, 2, 8);
+    } else if (kind === OBJECT.UFO_CONSOLE) {
+      ctx.fillStyle = '#38f0d8';
+      ctx.fillRect(3, 3, 10, 6);
+    } else if (kind === OBJECT.MONOLITH) {
+      ctx.fillStyle = '#39ff9a';
+      ctx.fillRect(7, 2, 2, 12);
+      ctx.fillRect(4, 5, 8, 1);
+      ctx.fillRect(4, 10, 8, 1);
     }
   });
+}
+
+export function createDropshipHullTexture() {
+  const c = paintCanvas(16, (ctx, S) => {
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const b = BAYER4[y & 3][x & 3] / 16;
+        let col = b > 0.5 ? '#4c5c70' : '#3f4d5e';
+        if (x === 0 || y === 0 || y === 8) col = '#232c38';
+        else if (y === 12 || y === 13) col = '#e6b12e'; // S-94 tactical stripe
+        else if (x % 6 === 0 && y % 4 === 0) col = '#6f8299'; // Rivets
+        ctx.fillStyle = col;
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  });
+  return makePixelTexture(c);
 }
 
 // Detailed 24x34 transparent pixel-art Pine Tree billboard for HD-2D cut-out look!
@@ -281,18 +347,30 @@ export class HD2DMaterialLibrary {
     const key = `${objType}_${visible ? 1 : 0}`;
     if (!this.objectMats.has(key)) {
       const tex = makePixelTexture(createWallCanvas(objType));
-      const isMetal = objType === OBJECT.UFO_WALL || objType === OBJECT.UFO_DOOR_CLOSED;
+      const isMetal =
+        objType === OBJECT.UFO_WALL ||
+        objType === OBJECT.UFO_DOOR_CLOSED ||
+        objType === OBJECT.UFO_CONSOLE ||
+        objType === OBJECT.CAR ||
+        objType === OBJECT.TRACTOR;
       const opts = {
         map: tex,
-        roughness: isMetal ? 0.42 : 0.88,
-        metalness: isMetal ? 0.55 : 0.05,
+        roughness: isMetal ? 0.42 : objType === OBJECT.MONOLITH ? 0.28 : 0.88,
+        metalness: isMetal ? 0.55 : objType === OBJECT.MONOLITH ? 0.4 : 0.05,
       };
       if (!visible) {
         opts.color = new THREE.Color('#3c485e');
-      } else if (objType === OBJECT.UFO_WALL || objType === OBJECT.UFO_DOOR_CLOSED) {
-        opts.emissive = new THREE.Color(objType === OBJECT.UFO_DOOR_CLOSED ? '#39ff9a' : '#4afce8');
+      } else if (
+        objType === OBJECT.UFO_WALL ||
+        objType === OBJECT.UFO_DOOR_CLOSED ||
+        objType === OBJECT.UFO_CONSOLE ||
+        objType === OBJECT.MONOLITH
+      ) {
+        opts.emissive = new THREE.Color(
+          objType === OBJECT.UFO_DOOR_CLOSED || objType === OBJECT.MONOLITH ? '#39ff9a' : '#4afce8'
+        );
         opts.emissiveMap = makePixelTexture(createUfoEmissiveCanvas(objType));
-        opts.emissiveIntensity = 1.15;
+        opts.emissiveIntensity = objType === OBJECT.MONOLITH ? 1.85 : 1.15;
       }
       this.objectMats.set(key, new THREE.MeshStandardMaterial(opts));
     }

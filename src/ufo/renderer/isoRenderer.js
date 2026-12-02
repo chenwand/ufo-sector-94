@@ -453,7 +453,7 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
           const objCanvas = pixelAtlas.getObject(tile.object, tile.visible);
           ctx.drawImage(objCanvas, pos.x - 32, pos.y + TILE_H - 76);
 
-          // Animated pulsing plasma orb above the UFO Power Core pedestal!
+          // Animated pulsing plasma orb above the UFO Power Core or 1962 Monolith glow!
           if (tile.object === OBJECT.UFO_CORE) {
             const pulse = 0.5 + 0.5 * Math.sin(time * 0.006);
             const orbX = pos.x;
@@ -465,13 +465,28 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
             if (tile.visible) {
               ctx.fillStyle = '#e8fff0';
               ctx.fillRect(orbX - 3, orbY - 3, 4, 4);
-              // Rotating pixel energy ring
               ctx.strokeStyle = 'rgba(130, 255, 195, 0.75)';
               ctx.lineWidth = 1.5;
               ctx.beginPath();
               ctx.ellipse(orbX, orbY, 13, 5, Math.sin(time * 0.003) * 0.4, 0, Math.PI * 2);
               ctx.stroke();
             }
+          } else if (tile.object === OBJECT.MONOLITH && tile.visible) {
+            dynamicLights.push({
+              x: pos.x,
+              y: pos.y - 18,
+              r: 145,
+              color: '68, 255, 155',
+              alpha: 0.3 + 0.06 * Math.sin(time * 0.005),
+            });
+          } else if (tile.object === OBJECT.LAMP_POST && tile.visible) {
+            dynamicLights.push({
+              x: pos.x + 8,
+              y: pos.y - 24,
+              r: 95,
+              color: '255, 198, 102',
+              alpha: 0.24,
+            });
           }
 
           // Damage cracks on weakened structures
@@ -563,6 +578,41 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
         }
       }
     }
+  }
+
+  // Parked Falcão-1 Dropship (2D Isometric Sync on SW LZ edge)
+  {
+    const ds = gridToIso(0.35, 19.65);
+    ctx.save();
+    ctx.translate(Math.round(ds.x), Math.round(ds.y));
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(0, 12, 48, 22, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+    // Fuselage body
+    ctx.fillStyle = '#3f4d5e';
+    ctx.beginPath();
+    ctx.moveTo(-36, 4);
+    ctx.lineTo(12, -20);
+    ctx.lineTo(42, -6);
+    ctx.lineTo(-8, 18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#1d2430';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // S-94 gold stripe & teal cockpit
+    ctx.fillStyle = '#e6b12e';
+    ctx.fillRect(-16, -2, 26, 4);
+    ctx.fillStyle = '#22b8cf';
+    ctx.fillRect(-26, -6, 14, 7);
+    // Blinking wingtip beacons
+    const blink = Math.sin(time * 0.006) > 0.2;
+    ctx.fillStyle = blink ? '#ff3b30' : '#661a18';
+    ctx.fillRect(-34, 8, 4, 4);
+    ctx.fillStyle = !blink ? '#5cff9d' : '#1b5936';
+    ctx.fillRect(14, -22, 4, 4);
+    ctx.restore();
   }
 
   // PASS 2: Lemomo-style HD-2D Dynamic Night Lighting (Flashlight Cones, UFO Glow, Muzzle Flashes!)

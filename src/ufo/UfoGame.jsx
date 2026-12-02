@@ -39,6 +39,13 @@ import './UfoGame.css';
 
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
+const BIOME_CYCLE = ['farm_night', 'blackout_town', 'bunker_1962'];
+const BIOME_LABELS = {
+  farm_night: 'QUEDA DE OVNI — FAZENDA NOTURNA',
+  blackout_town: 'OPERAÇÃO NOTURNA — VILA EM BLACKOUT',
+  bunker_1962: 'ASSALTO SUBTERRÂNEO — BUNKER 1962',
+};
+
 function getReservedTuValue(unit) {
   if (!unit || unit.reservedTuMode === 'none') return 0;
   return getShotTuCost(unit, unit.reservedTuMode);
@@ -112,6 +119,8 @@ export default function UfoGame({
   const [viewMode, setViewModeState] = useState('hd2d'); // 'hd2d' | '2d'
   const [crtEnabled, setCrtEnabled] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [skirmishBiomeIdx, setSkirmishBiomeIdx] = useState(0);
+  const skirmishBiomeIdxRef = useRef(0);
 
   // Stop night farm ambience cleanly on unmount (stop music too if standalone)
   useEffect(
@@ -222,11 +231,17 @@ export default function UfoGame({
   );
 
   const initNewMission = useCallback(
-    (skipBriefing = false) => {
+    (skipBriefing = false, cycleBiome = false) => {
+      if (cycleBiome && !campaignMission) {
+        skirmishBiomeIdxRef.current = (skirmishBiomeIdxRef.current + 1) % BIOME_CYCLE.length;
+        setSkirmishBiomeIdx(skirmishBiomeIdxRef.current);
+      }
+      const biome = campaignMission?.biome || BIOME_CYCLE[skirmishBiomeIdxRef.current];
       const seed = campaignMission?.seed || Date.now();
       const mission = generateCrashSiteMission(seed, {
         customSquad: campaignSquad,
-        missionKind: campaignMission?.kind || 'crash_site',
+        missionKind: campaignMission?.kind || (biome === 'bunker_1962' ? 'final_bunker' : 'crash_site'),
+        biome,
         alienCount: campaignMission?.alienCount || 6,
         accuracyBonus: campaignMission?.accuracyBonus || 0,
         fromInterception: campaignMission?.kind === 'crash_site',
@@ -1269,7 +1284,9 @@ export default function UfoGame({
     <div className="ufo-shell" ref={containerRef}>
       <TopBar
         hud={hud}
-        missionSubtitle={campaignMission?.label?.toUpperCase()}
+        missionSubtitle={
+          campaignMission?.label?.toUpperCase() || BIOME_LABELS[BIOME_CYCLE[skirmishBiomeIdx]]
+        }
         isCampaignMode={Boolean(campaignMission)}
         onReturnToHQ={onReturnToHQ}
         viewMode={viewMode}
@@ -1283,7 +1300,7 @@ export default function UfoGame({
         radarVisible={radarVisible}
         onToggleRadar={() => setRadarVisible((v) => !v)}
         onToggleHelp={() => setShowHelp((v) => !v)}
-        onNewMission={() => initNewMission(true)}
+        onNewMission={() => initNewMission(true, true)}
         onCenterOn={(x, y) => {
           centerCameraOn(x, y);
           sfx.playUiClick();

@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
-import { UFO_TYPES } from './campaign/campaignData';
+import { UFO_TYPES, SECTOR_ZONES } from './campaign/campaignData';
 import {
   createNewCampaign,
   loadCampaign,
@@ -109,6 +109,11 @@ export default function UfoCampaignShell({ onSwitchGame }) {
   const activeMissionConfig = useMemo(() => {
     if (!activeContact || !campaign) return null;
     const ufo = UFO_TYPES[activeContact.ufoTypeId] || UFO_TYPES.scout;
+    const zone = SECTOR_ZONES.find((z) => z.id === activeContact.zoneId);
+    const biome =
+      activeContact.kind === 'final_bunker'
+        ? 'bunker_1962'
+        : zone?.biome || 'farm_night';
     const alienCount =
       activeContact.kind === 'crash_site'
         ? ufo.aliensCrash
@@ -118,6 +123,7 @@ export default function UfoCampaignShell({ onSwitchGame }) {
     const accuracyBonus = campaign.research.completed.includes('autopsy_gray') ? 10 : 0;
     return {
       ...activeContact,
+      biome,
       alienCount,
       accuracyBonus,
     };

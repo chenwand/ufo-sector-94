@@ -135,6 +135,16 @@ function bakeTerrainTile(terrain, variant, visible) {
         } else {
           hex = bayer > 0.5 ? '#262326' : '#332d2b';
         }
+      } else if (terrain === TERRAIN.ASPHALT) {
+        const isDash = variant === 0 && py === 8 && px >= 10 && px <= 22;
+        if (isDash) hex = '#c9a638';
+        else if (noise > 0.92) hex = '#383f4a';
+        else hex = bayer > 0.5 ? '#232830' : '#1b1f26';
+      } else if (terrain === TERRAIN.CONCRETE) {
+        const seam = px % 10 === 0 || py % 5 === 0;
+        if (seam) hex = '#242b36';
+        else if (noise > 0.92) hex = '#5a6473';
+        else hex = bayer > 0.5 ? '#46505e' : '#3b4452';
       }
 
       // Subtle dark night-tint + cool blue shadow shift when dim
@@ -335,6 +345,48 @@ function bakeObjectSprite(objType, visible) {
       if (u % 3 === 0) return visible ? '#38d9a9' : '#1b5e4c';
       return shadeHex(bayer > 0.5 ? '#435166' : '#323d4f', f);
     }, 4);
+  } else if (objType === OBJECT.UFO_CONSOLE) {
+    drawPixelIsoBlock(ctx, ox, oy, 10, (face, u, v) => {
+      if (face === 'top') return visible ? '#38f0d8' : '#1a4242';
+      if (v >= 2 && v <= 5 && u >= 3 && u <= 9) return visible ? '#5cff9d' : '#1b5e38';
+      return shadeHex(face === 'left' ? '#435166' : '#303b4d', f);
+    }, 5);
+  } else if (objType === OBJECT.CRATE) {
+    drawPixelIsoBlock(ctx, ox, oy, 8, (face, u, v) => {
+      if (face === 'top') return shadeHex('#4f5e41', f);
+      if (v === 4) return shadeHex('#d9a426', f);
+      if (u === 0 || v === 0) return shadeHex('#283021', f);
+      return shadeHex(face === 'left' ? '#586948' : '#414f36', f);
+    }, 4);
+  } else if (objType === OBJECT.TRACTOR) {
+    drawPixelIsoBlock(ctx, ox, oy, 11, (face, u, v) => {
+      if (v >= 7 && (u <= 4 || u >= 8)) return shadeHex('#191c21', f);
+      if (face === 'top') return shadeHex('#c9382e', f);
+      if (v === 2) return shadeHex('#e6c24c', f);
+      return shadeHex(face === 'left' ? '#b82e25' : '#8a1e18', f);
+    }, 3);
+  } else if (objType === OBJECT.CAR) {
+    drawPixelIsoBlock(ctx, ox, oy, 9, (face, u, v) => {
+      if (face === 'top') return shadeHex('#26384d', f);
+      if (v === 4) return shadeHex('#dce5f0', f);
+      if (v >= 7) return shadeHex('#16191f', f);
+      return shadeHex(face === 'left' ? '#364d69' : '#24354a', f);
+    }, 2);
+    // Roof red beacon pixel
+    ctx.fillStyle = visible ? '#ff4d4f' : '#592020';
+    ctx.fillRect(28, 28, 8, 4);
+  } else if (objType === OBJECT.LAMP_POST) {
+    ctx.fillStyle = shadeHex('#3e4754', f);
+    ctx.fillRect(30, 14, 4, 48);
+    ctx.fillRect(30, 14, 14, 4);
+    ctx.fillStyle = visible ? '#ffd27d' : '#63512f';
+    ctx.fillRect(40, 18, 6, 4);
+  } else if (objType === OBJECT.MONOLITH) {
+    drawPixelIsoBlock(ctx, ox, oy, 24, (face, u, v) => {
+      if (face === 'top') return shadeHex('#1b2430', f);
+      if (u === 5 || v === 8 || v === 16) return visible ? '#4dff9a' : '#1b5e38';
+      return shadeHex(face === 'left' ? '#141c26' : '#0c1118', f);
+    }, 6);
   } else if (objType === OBJECT.RUBBLE) {
     const chunks = [
       [18, 54, 10, 6, '#5c585e'],
