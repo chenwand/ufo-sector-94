@@ -43,44 +43,40 @@ const CONTACT_ICON = {
   final_bunker: 'monolith',
 };
 
-// Tactical radar overlay: concentric range rings from Base S-94 + live interception vectors to active contacts
-function SectorRadarOverlay({ contacts = [] }) {
+const SHORT_ZONE_LABEL = {
+  farm_west: 'Fazendas',
+  blackout_town: 'Vila',
+  north_dam: 'Represa',
+  old_bunker: 'Bunker 62',
+};
+
+function getShortBlipLabel(ct) {
+  if (ct.kind === 'final_bunker') return 'Bunker 62';
+  const ufoShort =
+    ct.ufoTypeId === 'heavy_transport'
+      ? 'Transporte'
+      : ct.ufoTypeId === 'harvester'
+      ? 'Sonda'
+      : 'Batedor';
+  if (ct.kind === 'crash_site') return `Queda · ${ufoShort}`;
+  if (ct.kind === 'landed_ufo') return `Pousado · ${ufoShort}`;
+  return ufoShort;
+}
+
+// Tactical radar overlay: subtle concentric range rings from Base S-94 (no cluttered straight lines!)
+function SectorRadarOverlay() {
   return (
     <svg className="sector-terrain" viewBox="0 0 100 100" preserveAspectRatio="none">
-      {/* Subtle range rings centered on Base S-94 (16, 82) */}
-      {[18, 36, 56, 78].map((r) => (
+      {[20, 42, 66].map((r) => (
         <circle
           key={r}
           cx="16"
           cy="82"
           r={r}
           fill="none"
-          stroke="rgba(92, 255, 157, 0.18)"
-          strokeWidth="0.28"
-          strokeDasharray="1.4 1.4"
-        />
-      ))}
-      {/* Crosshair axes */}
-      <line x1="0" y1="50" x2="100" y2="50" stroke="rgba(92, 255, 157, 0.1)" strokeWidth="0.2" />
-      <line x1="50" y1="0" x2="50" y2="100" stroke="rgba(92, 255, 157, 0.1)" strokeWidth="0.2" />
-      {/* Live dashed tactical vectors from Base S-94 to every active contact! */}
-      {contacts.map((ct) => (
-        <line
-          key={ct.id}
-          x1="16"
-          y1="82"
-          x2={ct.x}
-          y2={ct.y}
-          stroke={
-            ct.kind === 'aerial_ufo'
-              ? 'rgba(248, 113, 113, 0.72)'
-              : ct.kind === 'final_bunker'
-              ? 'rgba(92, 255, 157, 0.85)'
-              : 'rgba(251, 191, 36, 0.68)'
-          }
-          strokeWidth="0.45"
-          strokeDasharray="1.6 1.2"
-          className="radar-vector-line"
+          stroke="rgba(92, 255, 157, 0.14)"
+          strokeWidth="0.24"
+          strokeDasharray="1.4 1.8"
         />
       ))}
     </svg>
@@ -436,16 +432,16 @@ export default function HQScreen({
                     alt="Mapa Satelital do Vale do Setor 94"
                   />
                 )}
-                <SectorRadarOverlay contacts={campaign.contacts} />
+                <SectorRadarOverlay />
                 <SectorRadarCanvas contacts={campaign.contacts} radarEvent={radarEvent} />
                 <div className="sector-sweep" />
                 <div className="sector-base-pin" style={{ left: '16%', top: '82%' }}>
-                  <span><Icon name="star" size={14} /> BASE S-94</span>
+                  <span><Icon name="star" size={11} /> S-94</span>
                 </div>
 
                 {SECTOR_ZONES.map((z) => (
                   <div key={z.id} className="sector-zone-label" style={{ left: `${z.x}%`, top: `${z.y}%` }}>
-                    {z.name}
+                    {SHORT_ZONE_LABEL[z.id] || z.name}
                   </div>
                 ))}
 
@@ -465,9 +461,9 @@ export default function HQScreen({
                     }}
                   >
                     <span className="blip-icon">
-                      <Icon name={CONTACT_ICON[ct.kind] || 'alien'} size={20} />
+                      <Icon name={CONTACT_ICON[ct.kind] || 'alien'} size={13} />
                     </span>
-                    <span className="blip-txt">{ct.label}</span>
+                    <span className="blip-txt">{getShortBlipLabel(ct)}</span>
                   </button>
                 ))}
               </div>

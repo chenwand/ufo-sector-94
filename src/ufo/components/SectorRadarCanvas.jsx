@@ -96,12 +96,14 @@ export default function SectorRadarCanvas({ contacts = [], radarEvent = null }) 
   const contactsRef = useRef(contacts);
   const eventRef = useRef(radarEvent);
   const trailsRef = useRef(new Map());
+  const eventTrailRef = useRef([]);
 
   useEffect(() => {
     contactsRef.current = contacts;
   }, [contacts]);
 
   useEffect(() => {
+    eventTrailRef.current = [];
     eventRef.current = radarEvent ? { ...radarEvent, startTime: performance.now() } : null;
   }, [radarEvent]);
 
@@ -179,29 +181,40 @@ export default function SectorRadarCanvas({ contacts = [], radarEvent = null }) 
           const color = getShipColor(ev.ufoTypeId);
 
           if (ev.type === 'chase') {
-            // UFO attempts an evasive zig-zag maneuver while Águia-1 intercepts at Mach 2!
+            // UFO attempts an evasive zig-zag maneuver while Águia-1 curves in to intercept!
             const ufoAngle = p * Math.PI * 2.1;
             const ux = tx + Math.cos(ufoAngle) * (1 - p * 0.45) * 34;
             const uy = ty + Math.sin(ufoAngle * 1.4) * (1 - p * 0.45) * 20;
 
             const ease = 1 - Math.pow(1 - p, 2);
-            const jx = bx + (ux - bx) * ease + Math.sin(p * Math.PI) * 18;
-            const jy = by + (uy - by) * ease - Math.sin(p * Math.PI) * 26;
-            const jAng = Math.atan2(uy - jy, ux - jx);
+            const curveX = Math.sin(p * Math.PI) * 24;
+            const curveY = -Math.sin(p * Math.PI) * 32;
+            const jx = bx + (ux - bx) * ease + curveX;
+            const jy = by + (uy - by) * ease + curveY;
 
-            // Jet afterburner contrail from Base S-94
-            ctx.save();
-            const grad = ctx.createLinearGradient(bx, by, jx, jy);
-            grad.addColorStop(0, 'rgba(56, 189, 248, 0.08)');
-            grad.addColorStop(0.7, 'rgba(56, 189, 248, 0.55)');
-            grad.addColorStop(1, 'rgba(251, 191, 36, 0.95)');
-            ctx.strokeStyle = grad;
-            ctx.lineWidth = 2.6;
-            ctx.beginPath();
-            ctx.moveTo(bx, by);
-            ctx.quadraticCurveTo((bx + ux) / 2 + 18, (by + uy) / 2 - 26, jx, jy);
-            ctx.stroke();
-            ctx.restore();
+            // Short fading afterburner contrail behind the fighter (NOT anchored to the base!)
+            const et = eventTrailRef.current;
+            et.push({ x: jx, y: jy });
+            if (et.length > 18) et.shift();
+
+            const prevPt = et.length >= 2 ? et[et.length - 2] : { x: bx, y: by };
+            const jAng = Math.atan2(jy - prevPt.y, jx - prevPt.x);
+
+            if (et.length > 1) {
+              ctx.save();
+              ctx.lineCap = 'round';
+              for (let i = 1; i < et.length; i++) {
+                const frac = i / et.length;
+                ctx.strokeStyle = frac > 0.72 ? '#fbbf24' : '#38bdf8';
+                ctx.globalAlpha = frac * frac * 0.85;
+                ctx.lineWidth = 0.8 + frac * 2.2;
+                ctx.beginPath();
+                ctx.moveTo(et[i - 1].x, et[i - 1].y);
+                ctx.lineTo(et[i].x, et[i].y);
+                ctx.stroke();
+              }
+              ctx.restore();
+            }
 
             drawMiniUfo(ctx, ux, uy, ev.ufoTypeId, color, now);
             drawCraftTriangle(ctx, jx, jy, jAng, 7.5, '#38bdf8', '#ffffff');
@@ -264,21 +277,30 @@ export default function SectorRadarCanvas({ contacts = [], radarEvent = null }) 
             drawMiniUfo(ctx, ux, uy, ev.ufoTypeId, '#da77f2', now);
             drawCraftTriangle(ctx, jx, jy, Math.atan2(by - ty, bx - tx), 6.5, '#38bdf8', '#e0f2fe');
           } else if (ev.type === 'dropship') {
-            // Falcão-1 VTOL flies from Base S-94 to landing zone!
+            // Falcão-1 VTOL flies from Base S-94 with a short fading tactical wake!
             const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-            const fx = bx + (tx - bx) * ease;
-            const fy = by + (ty - by) * ease;
-            ctx.save();
-            ctx.strokeStyle = 'rgba(92, 255, 157, 0.7)';
-            ctx.lineWidth = 2.2;
-            ctx.setLineDash([5, 4]);
-            ctx.beginPath();
-            ctx.moveTo(bx, by);
-            ctx.lineTo(fx, fy);
-            ctx.stroke();
-            ctx.setLineDash([]);
-            ctx.restore();
-            drawCraftTriangle(ctx, fx, fy, Math.atan2(ty - by, tx - bx), 8.5, '#5cff9d', '#ffffff');
+            const fx = bx + (tx - bx) * ease + Math.sin(p * Math.PI) * 12;
+            const fy = by + (ty - by) * ease - Math.sin(p * Math.PI) * 14;
+            const et = eventTrailRef.current;
+            et.push({ x: fx, y: fy });
+            if (et.length > 14) et.shift();
+            if (et.length > 1) {
+              ctx.save();
+              ctx.lineCap = 'round';
+              for (let i = 1; i < et.length; i++) {
+                const frac = i / et.length;
+                ctx.strokeStyle = '#5cff9d';
+                ctx.globalAlpha = frac * frac * 0.65;
+                ctx.lineWidth = 0.8 + frac * 1.8;
+                ctx.beginPath();
+                ctx.moveTo(et[i - 1].x, et[i - 1].y);
+                ctx.lineTo(et[i].x, et[i].y);
+                ctx.stroke();
+              }
+              ctx.restore();
+            }
+            const prevPt = et.length >= 2 ? et[et.length - 2] : { x: bx, y: by };
+            drawCraftTriangle(ctx, fx, fy, Math.atan2(fy - prevPt.y, fx - prevPt.x), 8.2, '#5cff9d', '#ffffff');
           }
         }
       }
