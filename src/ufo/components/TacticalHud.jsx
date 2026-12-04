@@ -28,336 +28,324 @@ export default function TacticalHud({
   const [mobileExpanded, setMobileExpanded] = useState(false);
   const sel = hud?.selected;
   const selWeapon = sel ? WEAPONS[sel.weaponId] : null;
+  const recentLogs = (logs || []).slice(0, 3);
 
   return (
-    <footer className={`ufo-hud ${mobileExpanded ? 'mobile-open' : 'mobile-compact'}`}>
-      {/* Mobile / iPhone 1-Row Quick Action Dock (hidden on desktop) */}
-      {sel && selWeapon && (
-        <div className="mobile-quick-bar">
-          <button
-            className="mq-sol-btn"
-            onClick={onNextSoldier}
-            disabled={phase !== 'player'}
-            title="Trocar soldado"
-          >
-            <img src={assetUrl(`ufo-art/${sel.portraitId || sel.id}.jpg`)} alt={sel.name} />
-            <div className="mq-bars">
-              <span>{sel.name.split(' ')[1] || sel.name}</span>
-              <small>
-                HP {sel.hp} • TU {sel.tu}
-              </small>
+    <>
+      {/* Subtle floating combat event feed (replaces bulky permanent log box!) */}
+      {recentLogs.length > 0 && (
+        <div className="floating-toast-feed" aria-live="polite">
+          {recentLogs.map((entry, idx) => (
+            <div
+              key={entry.id}
+              className={`toast-line ${entry.type}`}
+              style={{ opacity: idx === 0 ? 0.96 : idx === 1 ? 0.72 : 0.48 }}
+            >
+              {entry.text}
             </div>
-          </button>
-
-          <button
-            className={`retro-btn fire mq-btn ${actionMode === 'snap' ? 'selected' : ''}`}
-            disabled={
-              phase !== 'player' ||
-              sel.tu < getShotTuCost(sel, 'snap') ||
-              (!selWeapon.infiniteAmmo && sel.ammo <= 0)
-            }
-            onClick={() => onSetActionMode(actionMode === 'snap' ? 'move' : 'snap')}
-          >
-            <Icon name="snap" size={16} />
-            <span>SNAP</span>
-          </button>
-
-          <button
-            className={`retro-btn fire mq-btn ${actionMode === 'aimed' ? 'selected' : ''}`}
-            disabled={
-              phase !== 'player' ||
-              sel.tu < getShotTuCost(sel, 'aimed') ||
-              (!selWeapon.infiniteAmmo && sel.ammo <= 0)
-            }
-            onClick={() => onSetActionMode(actionMode === 'aimed' ? 'move' : 'aimed')}
-          >
-            <Icon name="aimed" size={16} />
-            <span>MIRA</span>
-          </button>
-
-          <button
-            className={`retro-btn explosive mq-btn ${actionMode === 'grenade' ? 'selected' : ''}`}
-            disabled={phase !== 'player' || sel.grenades <= 0 || sel.tu < GRENADE_SPEC.tuCost}
-            onClick={() => onSetActionMode(actionMode === 'grenade' ? 'move' : 'grenade')}
-          >
-            <Icon name="grenade" size={16} />
-            <span>({sel.grenades})</span>
-          </button>
-
-          <button
-            className="retro-btn end-turn mq-btn"
-            disabled={phase !== 'player'}
-            onClick={onEndTurn}
-          >
-            <Icon name="endturn" size={16} />
-            <span>FIM</span>
-          </button>
-
-          <button
-            className="retro-btn mq-btn"
-            onClick={() => setMobileExpanded((v) => !v)}
-          >
-            <span>{mobileExpanded ? '▼' : '▲'}</span>
-          </button>
+          ))}
         </div>
       )}
-      {/* LEFT: SQUAD ROSTER + SELECTED SOLDIER STATS */}
-      <div className="hud-panel hud-squad">
-        <div className="squad-tabs">
-          {hud?.xcom?.map((s, idx) => (
+
+      <footer className={`ufo-hud modern-hud ${mobileExpanded ? 'mobile-open' : 'mobile-compact'}`}>
+        {/* Mobile / iPhone 1-Row Quick Action Dock */}
+        {sel && selWeapon && (
+          <div className="mobile-quick-bar">
             <button
-              key={s.id}
-              className={`squad-tab ${s.id === selectedId ? 'active' : ''} ${!s.alive ? 'dead' : ''}`}
-              onClick={() => s.alive && onSelectSoldier(s.id, true)}
-              disabled={!s.alive}
+              className="mq-sol-btn"
+              onClick={onNextSoldier}
+              disabled={phase !== 'player'}
+              title="Trocar soldado"
             >
-              <div className="sq-top">
-                <img className="sq-thumb" src={assetUrl(`ufo-art/${s.portraitId || s.id}.jpg`)} alt={s.name} />
-                <span className="sq-num">#{idx + 1}</span>
+              <img src={assetUrl(`ufo-art/${sel.portraitId || sel.id}.jpg`)} alt={sel.name} />
+              <div className="mq-bars">
+                <span>{sel.name.split(' ')[1] || sel.name}</span>
+                <small>
+                  {sel.hp} HP · {sel.tu} TU
+                </small>
               </div>
-              <span className="sq-name">{s.name.split(' ')[1] || s.name}</span>
-              {s.alive ? (
-                <span className="sq-mini-bars">
-                  <i style={{ width: `${(s.hp / s.maxHp) * 100}%`, background: '#ff5252' }} />
-                  <i style={{ width: `${(s.tu / s.maxTu) * 100}%`, background: '#52e052' }} />
-                </span>
-              ) : (
-                <span className="sq-kia"><Icon name="skull" size={12} /> KIA</span>
-              )}
             </button>
-          ))}
-        </div>
 
-        {sel && (
-          <div className="soldier-card">
-            <div className="sol-header">
-              <div
-                className={`sol-portrait-frame ${sel.hp < sel.maxHp * 0.45 ? 'wounded' : ''}`}
-                style={{ borderColor: sel.visorColor }}
-              >
-                <img className="sol-portrait-img" src={assetUrl(`ufo-art/${sel.portraitId || sel.id}.jpg`)} alt={sel.name} />
-              </div>
-              <div className="sol-meta">
-                <div className="sol-name">
-                  {sel.name}{' '}
-                  <span className="sol-stance">{sel.kneeling ? '• AJOELHADO' : '• DE PÉ'}</span>
-                </div>
-                <div className="sol-role">
-                  {sel.role} • MIRA {sel.accuracy} • REAÇÃO {sel.reactions}
-                </div>
-              </div>
-            </div>
+            <button
+              className={`act-tile fire mq-btn ${actionMode === 'snap' ? 'selected' : ''}`}
+              disabled={
+                phase !== 'player' ||
+                sel.tu < getShotTuCost(sel, 'snap') ||
+                (!selWeapon.infiniteAmmo && sel.ammo <= 0)
+              }
+              onClick={() => onSetActionMode(actionMode === 'snap' ? 'move' : 'snap')}
+            >
+              <Icon name="snap" size={17} />
+              <span>Snap</span>
+            </button>
 
-            <div className="bars-stack">
-              <div className="bar-row">
-                <span className="bar-lbl"><Icon name="hp" size={12} />HP</span>
-                <div className="bar-track">
-                  <div
-                    className="bar-fill hp"
-                    style={{ width: `${Math.round((sel.hp / sel.maxHp) * 100)}%` }}
-                  />
-                </div>
-                <span className="bar-val">
-                  {sel.hp}/{sel.maxHp}
-                </span>
-              </div>
+            <button
+              className={`act-tile fire mq-btn ${actionMode === 'aimed' ? 'selected' : ''}`}
+              disabled={
+                phase !== 'player' ||
+                sel.tu < getShotTuCost(sel, 'aimed') ||
+                (!selWeapon.infiniteAmmo && sel.ammo <= 0)
+              }
+              onClick={() => onSetActionMode(actionMode === 'aimed' ? 'move' : 'aimed')}
+            >
+              <Icon name="aimed" size={17} />
+              <span>Mira</span>
+            </button>
 
-              <div className="bar-row">
-                <span className="bar-lbl"><Icon name="tu" size={12} />TU</span>
-                <div className="bar-track">
-                  <div
-                    className="bar-fill tu"
-                    style={{ width: `${Math.round((sel.tu / sel.maxTu) * 100)}%` }}
-                  />
-                  {reservedVal > 0 && (
-                    <div
-                      className="bar-reserve-marker"
-                      style={{
-                        width: `${Math.min(100, Math.round((reservedVal / sel.maxTu) * 100))}%`,
-                      }}
-                      title={`TU Reservado: ${reservedVal}`}
-                    />
-                  )}
-                </div>
-                <span className="bar-val">
-                  {sel.tu}/{sel.maxTu}
-                </span>
-              </div>
-            </div>
+            <button
+              className={`act-tile explosive mq-btn ${actionMode === 'grenade' ? 'selected' : ''}`}
+              disabled={phase !== 'player' || sel.grenades <= 0 || sel.tu < GRENADE_SPEC.tuCost}
+              onClick={() => onSetActionMode(actionMode === 'grenade' ? 'move' : 'grenade')}
+            >
+              <Icon name="grenade" size={17} />
+              <span>{sel.grenades}</span>
+            </button>
+
+            <button
+              className="act-tile end-turn mq-btn"
+              disabled={phase !== 'player'}
+              onClick={onEndTurn}
+            >
+              <Icon name="endturn" size={17} />
+              <span>Fim</span>
+            </button>
+
+            <button
+              className="act-tile mq-btn"
+              onClick={() => setMobileExpanded((v) => !v)}
+              title="Mais ações"
+            >
+              <span>{mobileExpanded ? '▼' : '▲'}</span>
+            </button>
           </div>
         )}
-      </div>
 
-      {/* CENTER: WEAPON & CLASSIC X-COM ACTION BUTTONS */}
-      <div className="hud-panel hud-actions">
-        {sel && selWeapon && (
-          <>
-            <div className="weapon-strip">
-              <div>
-                <span className="wpn-name">{selWeapon.name}</span>
-                <span className="wpn-ammo">
-                  MUNIÇÃO:{' '}
-                  <strong>
-                    {selWeapon.infiniteAmmo ? '∞ LASER' : `${sel.ammo}/${selWeapon.maxAmmo}`}
-                  </strong>
-                </span>
+        {/* ISLAND 1: SQUAD & ACTIVE SOLDIER */}
+        <div className="hud-island hud-squad-island">
+          <div className="squad-strip">
+            {hud?.xcom?.map((s, idx) => (
+              <button
+                key={s.id}
+                className={`sq-chip ${s.id === selectedId ? 'active' : ''} ${!s.alive ? 'dead' : ''}`}
+                onClick={() => s.alive && onSelectSoldier(s.id, true)}
+                disabled={!s.alive}
+                title={`${s.name} (${s.alive ? `${s.hp}/${s.maxHp} HP • ${s.tu} TU` : 'KIA'})`}
+              >
+                <img src={assetUrl(`ufo-art/${s.portraitId || s.id}.jpg`)} alt={s.name} />
+                <span className="sq-idx">{idx + 1}</span>
+                {s.alive ? (
+                  <span className="sq-hp-line">
+                    <i style={{ width: `${Math.round((s.hp / s.maxHp) * 100)}%` }} />
+                  </span>
+                ) : (
+                  <span className="sq-dead-x">✕</span>
+                )}
+              </button>
+            ))}
+          </div>
+
+          {sel && selWeapon && (
+            <div className="active-soldier-row">
+              <img
+                className={`active-portrait ${sel.hp < sel.maxHp * 0.45 ? 'wounded' : ''}`}
+                src={assetUrl(`ufo-art/${sel.portraitId || sel.id}.jpg`)}
+                alt={sel.name}
+              />
+              <div className="active-info">
+                <div className="active-name-line">
+                  <strong>{sel.name}</strong>
+                  <span className="stance-tag">{sel.kneeling ? 'Ajoelhado' : sel.role}</span>
+                </div>
+                <div className="clean-bars">
+                  <div className="cbar-row">
+                    <span className="cbar-lbl">HP</span>
+                    <div className="cbar-track">
+                      <div
+                        className="cbar-fill hp"
+                        style={{ width: `${Math.round((sel.hp / sel.maxHp) * 100)}%` }}
+                      />
+                    </div>
+                    <span className="cbar-num">
+                      {sel.hp}/{sel.maxHp}
+                    </span>
+                  </div>
+                  <div className="cbar-row">
+                    <span className="cbar-lbl">TU</span>
+                    <div className="cbar-track">
+                      <div
+                        className="cbar-fill tu"
+                        style={{ width: `${Math.round((sel.tu / sel.maxTu) * 100)}%` }}
+                      />
+                      {reservedVal > 0 && (
+                        <div
+                          className="cbar-reserve"
+                          style={{
+                            width: `${Math.min(100, Math.round((reservedVal / sel.maxTu) * 100))}%`,
+                          }}
+                          title={`TU Reservado: ${reservedVal}`}
+                        />
+                      )}
+                    </div>
+                    <span className="cbar-num">
+                      {sel.tu}/{sel.maxTu}
+                    </span>
+                  </div>
+                </div>
+                <div className="active-weapon-meta">
+                  <span>{selWeapon.name}</span>
+                  <span className="ammo-pill">
+                    {selWeapon.infiniteAmmo ? '∞ Laser' : `${sel.ammo}/${selWeapon.maxAmmo}`}
+                  </span>
+                </div>
               </div>
-              {!selWeapon.infiniteAmmo && (
-                <button
-                  className="retro-btn sm"
-                  disabled={
-                    phase !== 'player' ||
-                    sel.ammo >= selWeapon.maxAmmo ||
-                    sel.tu < TU_COSTS.RELOAD
-                  }
-                  onClick={onReload}
-                >
-                  <Icon name="reload" size={14} /> RECARREGAR ({TU_COSTS.RELOAD} TU)
-                </button>
-              )}
             </div>
+          )}
+        </div>
 
-            <div className="action-grid">
+        {/* ISLAND 2: CLEAN MODERN ACTION DOCK */}
+        {sel && selWeapon && (
+          <div className="hud-island hud-action-island">
+            <button
+              className={`act-tile fire ${actionMode === 'snap' ? 'selected' : ''}`}
+              disabled={
+                phase !== 'player' ||
+                sel.tu < getShotTuCost(sel, 'snap') ||
+                (!selWeapon.infiniteAmmo && sel.ammo <= 0)
+              }
+              onClick={() => onSetActionMode(actionMode === 'snap' ? 'move' : 'snap')}
+              title="Tiro Rápido [1]"
+            >
+              <Icon name="snap" size={20} />
+              <span>Snap</span>
+              <small>{getShotTuCost(sel, 'snap')}</small>
+            </button>
+
+            <button
+              className={`act-tile fire ${actionMode === 'aimed' ? 'selected' : ''}`}
+              disabled={
+                phase !== 'player' ||
+                sel.tu < getShotTuCost(sel, 'aimed') ||
+                (!selWeapon.infiniteAmmo && sel.ammo <= 0)
+              }
+              onClick={() => onSetActionMode(actionMode === 'aimed' ? 'move' : 'aimed')}
+              title="Tiro Mirado [2]"
+            >
+              <Icon name="aimed" size={20} />
+              <span>Mira</span>
+              <small>{getShotTuCost(sel, 'aimed')}</small>
+            </button>
+
+            {selWeapon.modes.auto && (
               <button
-                className={`retro-btn fire ${actionMode === 'snap' ? 'selected' : ''}`}
+                className={`act-tile fire ${actionMode === 'auto' ? 'selected' : ''}`}
                 disabled={
                   phase !== 'player' ||
-                  sel.tu < getShotTuCost(sel, 'snap') ||
+                  sel.tu < getShotTuCost(sel, 'auto') ||
                   (!selWeapon.infiniteAmmo && sel.ammo <= 0)
                 }
-                onClick={() => onSetActionMode(actionMode === 'snap' ? 'move' : 'snap')}
+                onClick={() => onSetActionMode(actionMode === 'auto' ? 'move' : 'auto')}
+                title="Rajada x3 [3]"
               >
-                <Icon name="snap" size={22} />
-                <span>[1] SNAP</span>
-                <small>{getShotTuCost(sel, 'snap')} TU</small>
+                <Icon name="auto" size={20} />
+                <span>Auto</span>
+                <small>{getShotTuCost(sel, 'auto')}</small>
               </button>
+            )}
 
+            <button
+              className={`act-tile explosive ${actionMode === 'grenade' ? 'selected' : ''}`}
+              disabled={phase !== 'player' || sel.grenades <= 0 || sel.tu < GRENADE_SPEC.tuCost}
+              onClick={() => onSetActionMode(actionMode === 'grenade' ? 'move' : 'grenade')}
+              title="Granada [G]"
+            >
+              <Icon name="grenade" size={20} />
+              <span>Granada</span>
+              <small>×{sel.grenades}</small>
+            </button>
+
+            <button
+              className={`act-tile explosive ${actionMode === 'flare' ? 'selected' : ''}`}
+              disabled={phase !== 'player' || (sel.flares || 0) <= 0 || sel.tu < FLARE_SPEC.tuCost}
+              onClick={() => onSetActionMode(actionMode === 'flare' ? 'move' : 'flare')}
+              title="Sinalizador Noturno [F]"
+            >
+              <Icon name="flare" size={20} />
+              <span>Flare</span>
+              <small>×{sel.flares || 0}</small>
+            </button>
+
+            <button
+              className={`act-tile ${sel.kneeling ? 'toggled' : ''}`}
+              disabled={phase !== 'player' || sel.tu < TU_COSTS.KNEEL}
+              onClick={onToggleKneel}
+              title="Ajoelhar (+15% mira) [K]"
+            >
+              <Icon name="kneel" size={20} />
+              <span>{sel.kneeling ? 'Em pé' : 'Ajoelhar'}</span>
+              <small>{TU_COSTS.KNEEL}</small>
+            </button>
+
+            {sel.medikits > 0 && (
               <button
-                className={`retro-btn fire ${actionMode === 'aimed' ? 'selected' : ''}`}
-                disabled={
-                  phase !== 'player' ||
-                  sel.tu < getShotTuCost(sel, 'aimed') ||
-                  (!selWeapon.infiniteAmmo && sel.ammo <= 0)
-                }
-                onClick={() => onSetActionMode(actionMode === 'aimed' ? 'move' : 'aimed')}
+                className={`act-tile heal ${actionMode === 'medikit' ? 'selected' : ''}`}
+                disabled={phase !== 'player' || sel.tu < TU_COSTS.MEDIKIT}
+                onClick={() => onSetActionMode(actionMode === 'medikit' ? 'move' : 'medikit')}
+                title="Medikit [H]"
               >
-                <Icon name="aimed" size={22} />
-                <span>[2] AIMED</span>
-                <small>{getShotTuCost(sel, 'aimed')} TU</small>
+                <Icon name="medikit" size={20} />
+                <span>Curar</span>
+                <small>×{sel.medikits}</small>
               </button>
+            )}
 
-              {selWeapon.modes.auto ? (
-                <button
-                  className={`retro-btn fire ${actionMode === 'auto' ? 'selected' : ''}`}
-                  disabled={
-                    phase !== 'player' ||
-                    sel.tu < getShotTuCost(sel, 'auto') ||
-                    (!selWeapon.infiniteAmmo && sel.ammo <= 0)
-                  }
-                  onClick={() => onSetActionMode(actionMode === 'auto' ? 'move' : 'auto')}
-                >
-                  <Icon name="auto" size={22} />
-                  <span>[3] AUTO x3</span>
-                  <small>{getShotTuCost(sel, 'auto')} TU</small>
-                </button>
-              ) : (
-                <button className="retro-btn" disabled>
-                  <Icon name="auto" size={22} />
-                  <span>AUTO N/D</span>
-                  <small>PESADA</small>
-                </button>
-              )}
-
+            {!selWeapon.infiniteAmmo && sel.ammo < selWeapon.maxAmmo && (
               <button
-                className={`retro-btn explosive ${actionMode === 'grenade' ? 'selected' : ''}`}
-                disabled={phase !== 'player' || sel.grenades <= 0 || sel.tu < GRENADE_SPEC.tuCost}
-                onClick={() => onSetActionMode(actionMode === 'grenade' ? 'move' : 'grenade')}
+                className="act-tile"
+                disabled={phase !== 'player' || sel.tu < TU_COSTS.RELOAD}
+                onClick={onReload}
+                title="Recarregar [R]"
               >
-                <Icon name="grenade" size={22} />
-                <span>[G] GRANADA ({sel.grenades})</span>
-                <small>{GRENADE_SPEC.tuCost} TU</small>
+                <Icon name="reload" size={20} />
+                <span>Recar.</span>
+                <small>{TU_COSTS.RELOAD}</small>
               </button>
+            )}
 
-              <button
-                className={`retro-btn ${sel.kneeling ? 'toggled' : ''}`}
-                disabled={phase !== 'player' || sel.tu < TU_COSTS.KNEEL}
-                onClick={onToggleKneel}
-              >
-                <Icon name="kneel" size={22} />
-                <span>[K] {sel.kneeling ? 'LEVANTAR' : 'AJOELHAR'}</span>
-                <small>{TU_COSTS.KNEEL} TU</small>
-              </button>
-
-              {sel.medikits > 0 ? (
-                <button
-                  className={`retro-btn heal ${actionMode === 'medikit' ? 'selected' : ''}`}
-                  disabled={phase !== 'player' || sel.tu < TU_COSTS.MEDIKIT}
-                  onClick={() => onSetActionMode(actionMode === 'medikit' ? 'move' : 'medikit')}
-                >
-                  <Icon name="medikit" size={22} />
-                  <span>[H] MEDIKIT ({sel.medikits})</span>
-                  <small>{TU_COSTS.MEDIKIT} TU</small>
-                </button>
-              ) : (
-                <button
-                  className={`retro-btn reserve ${sel.reservedTuMode !== 'none' ? 'toggled' : ''}`}
-                  disabled={phase !== 'player'}
-                  onClick={onCycleReserve}
-                  title="Impede que você gaste TU de movimento reservado para Tiro de Reação"
-                >
-                  <Icon name="reserve" size={22} />
-                  <span>RESERVA: {sel.reservedTuMode.toUpperCase()}</span>
-                  <small>{reservedVal > 0 ? `${reservedVal} TU` : 'LIVRE'}</small>
-                </button>
-              )}
-            </div>
-
-            <div className="extra-reserve-row" style={{ gap: '6px' }}>
-              <button
-                className={`retro-btn sm explosive ${actionMode === 'flare' ? 'selected' : ''}`}
-                disabled={phase !== 'player' || (sel.flares || 0) <= 0 || sel.tu < FLARE_SPEC.tuCost}
-                onClick={() => onSetActionMode(actionMode === 'flare' ? 'move' : 'flare')}
-                title="Lançar sinalizador luminoso para clarear a fazenda à noite"
-              >
-                <Icon name="flare" size={14} /> [F] FLARE ({sel.flares || 0}) • {FLARE_SPEC.tuCost} TU
-              </button>
-              {sel.medikits > 0 && (
-                <button
-                  className={`retro-btn sm reserve ${sel.reservedTuMode !== 'none' ? 'toggled' : ''}`}
-                  disabled={phase !== 'player'}
-                  onClick={onCycleReserve}
-                >
-                  RESERVA TU: {sel.reservedTuMode.toUpperCase()} ({reservedVal} TU)
-                </button>
-              )}
-            </div>
-          </>
+            <button
+              className={`act-tile ${sel.reservedTuMode !== 'none' ? 'toggled' : ''}`}
+              disabled={phase !== 'player'}
+              onClick={onCycleReserve}
+              title="Reservar TU para Tiro de Reação"
+            >
+              <Icon name="reserve" size={20} />
+              <span>{sel.reservedTuMode === 'none' ? 'Livre' : sel.reservedTuMode}</span>
+              <small>{reservedVal > 0 ? `${reservedVal}` : 'TU'}</small>
+            </button>
+          </div>
         )}
-      </div>
 
-      {/* RIGHT: TURN CONTROL + COMBAT LOG */}
-      <div className="hud-panel hud-right">
-        <div className="turn-buttons">
-          <button className="retro-btn" disabled={phase !== 'player'} onClick={onNextSoldier}>
-            <Icon name="next" size={16} /> PRÓX. SOLDADO [TAB]
+        {/* ISLAND 3: TURN CONTROLS */}
+        <div className="hud-island hud-turn-island">
+          <button
+            className="turn-next-btn"
+            disabled={phase !== 'player'}
+            onClick={onNextSoldier}
+            title="Próximo Soldado [TAB]"
+          >
+            <Icon name="next" size={16} />
+            <span>Próx.</span>
           </button>
           <button
-            className="retro-btn end-turn"
+            className="turn-end-btn"
             disabled={phase !== 'player'}
             onClick={onEndTurn}
+            title="Encerrar Turno [ENTER]"
           >
-            <Icon name="endturn" size={16} /> ENCERRAR TURNO [ENTER]
+            <span>Encerrar Turno</span>
+            <Icon name="endturn" size={16} />
           </button>
         </div>
-
-        <div className="combat-log">
-          {logs.map((entry) => (
-            <div key={entry.id} className={`log-line ${entry.type}`}>
-              &gt; {entry.text}
-            </div>
-          ))}
-        </div>
-      </div>
-    </footer>
+      </footer>
+    </>
   );
 }

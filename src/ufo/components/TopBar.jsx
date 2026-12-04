@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import Icon from './Icon';
 import './UiKit.css';
 
@@ -22,102 +22,145 @@ export default function TopBar({
   onCenterOn,
   onSwitchGame,
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
   const squadTotal = hud?.xcom?.length ?? 4;
+
   return (
-    <header className="ufo-topbar">
-      <div className="ufo-brand">
-        <span className="ufo-badge">{isCampaignMode ? 'DIVISÃO S-94 // 1994' : 'X-COM // 1994'}</span>
-        <h1>UFO: SECTOR 94</h1>
-        <span className="ufo-loc">{missionSubtitle || 'QUEDA DE OVNI — FAZENDA NOTURNA'}</span>
-      </div>
-
-      <div className="ufo-top-stats">
-        <div className="stat-chip">
-          <span className="lbl">TURNO</span>
-          <span className="val amber">{hud?.turn ?? 1}</span>
-        </div>
-        <div className="stat-chip">
-          <span className="lbl">ESQUADRÃO</span>
-          <span className="val green">
-            {hud?.aliveXcom ?? squadTotal}/{squadTotal}
-          </span>
-        </div>
-        <div className="stat-chip">
-          <span className="lbl">HOSTIS</span>
-          <span className="val red">{hud?.aliveAliens ?? 6}</span>
-        </div>
-
-        {/* Iconic 1994 X-COM Spotted Alien Red Alert Buttons */}
-        {hud?.visibleAliens?.length > 0 && (
-          <div className="spotted-bar">
-            <span className="spotted-lbl">AVISTADOS:</span>
-            {hud.visibleAliens.map((al, i) => (
-              <button
-                key={al.id}
-                className="spotted-btn"
-                title={`Centralizar em ${al.name} (${al.hp}/${al.maxHp} HP)`}
-                onClick={() => onCenterOn(al.x, al.y)}
-              >
-                <Icon name="alien" size={14} />{i + 1}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="ufo-top-actions">
-        <button
-          className={`mini-btn ${viewMode === 'hd2d' ? 'hd2d-chip' : ''}`}
-          onClick={onToggleViewMode}
-          title="Alternar entre 2.5D HD-2D (Three.js Diorama) e 2D Clássico 1994"
-        >
-          {viewMode === 'hd2d' ? '✨ 2.5D' : '👾 2D'}
-        </button>
-        <button
-          className={`mini-btn ${radarVisible ? 'active-chip' : ''}`}
-          onClick={onToggleRadar}
-          title="Mostrar/ocultar Mini-mapa Radar tático"
-        >
-          <Icon name="radar" size={14} /> RADAR
-        </button>
-        <button
-          className={`mini-btn ${musicEnabled ? 'active-chip' : ''}`}
-          onClick={onToggleMusic}
-          title="Ativar/desativar trilha sonora Dark-Synth 1994"
-        >
-          <Icon name="music" size={14} /> {musicEnabled ? 'TRILHA' : 'MUDO'}
-        </button>
-        <button className="mini-btn" onClick={onToggleMute} title="Ativar/desativar efeitos sonoros">
-          <Icon name={muted ? 'mute' : 'sound'} size={14} /> SFX
-        </button>
-        <button
-          className={`mini-btn ${crtEnabled ? 'active-chip' : ''}`}
-          onClick={onToggleCrt}
-          title="Ativar/desativar scanlines de monitor CRT 1994"
-        >
-          📺 CRT
-        </button>
-        <button className="mini-btn" onClick={onToggleHelp}>
-          ❓
-        </button>
-        {!isCampaignMode && (
-          <button className="mini-btn" onClick={onNewMission} title="Gerar novo mapa">
-            🔄
-          </button>
-        )}
+    <header className="ufo-topbar modern-topbar">
+      {/* Left: Compact Mission & Tactical Telemetry Pill */}
+      <div className="tb-pill tb-left">
         {onReturnToHQ && (
           <button
-            className="mini-btn"
+            className="tb-icon-btn"
             onClick={onReturnToHQ}
-            title={isCampaignMode ? 'Abortar e retornar ao QG Divisão S-94' : 'Voltar ao Menu Principal'}
+            title={isCampaignMode ? 'Voltar ao QG Divisão S-94' : 'Voltar ao Menu'}
           >
-            {isCampaignMode ? '⬅ QG S-94' : '⬅ MENU'}
+            ←
           </button>
         )}
-        {onSwitchGame && (
-          <button className="mini-btn switch-btn" onClick={onSwitchGame}>
-            🚀 ASTRO
+        <div className="tb-title-group">
+          <span className="tb-game-name">Sector 94</span>
+          <span className="tb-sub">{missionSubtitle || 'Fazenda Noturna'}</span>
+        </div>
+        <div className="tb-divider" />
+        <div className="tb-metrics">
+          <span className="tb-metric" title="Turno atual">
+            <i className="dot amber" />
+            <small>T</small>
+            <b>{hud?.turn ?? 1}</b>
+          </span>
+          <span className="tb-metric" title="Agentes ativos">
+            <i className="dot green" />
+            <b>
+              {hud?.aliveXcom ?? squadTotal}/{squadTotal}
+            </b>
+          </span>
+          <span className="tb-metric" title="Hostis restantes">
+            <i className="dot red" />
+            <b>{hud?.aliveAliens ?? 6}</b>
+          </span>
+        </div>
+      </div>
+
+      {/* Center: Spotted Alien Alert Chips (only visible when enemies are in LOS!) */}
+      {hud?.visibleAliens?.length > 0 && (
+        <div className="tb-pill tb-spotted">
+          <span className="spotted-lbl">Avistados</span>
+          {hud.visibleAliens.map((al, i) => (
+            <button
+              key={al.id}
+              className="spotted-btn"
+              title={`Centralizar em ${al.name} (${al.hp}/${al.maxHp} HP)`}
+              onClick={() => onCenterOn(al.x, al.y)}
+            >
+              <Icon name="alien" size={13} />
+              <span>{i + 1}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Right: Clean Radar Toggle + Single Settings Popover Button */}
+      <div className="tb-pill tb-right">
+        <button
+          className={`tb-icon-btn ${radarVisible ? 'active' : ''}`}
+          onClick={onToggleRadar}
+          title="Mostrar/ocultar Radar"
+        >
+          <Icon name="radar" size={16} />
+        </button>
+        {!isCampaignMode && (
+          <button
+            className="tb-icon-btn"
+            onClick={onNewMission}
+            title="Próximo bioma / novo mapa"
+          >
+            ↻
           </button>
+        )}
+        <button
+          className={`tb-icon-btn ${menuOpen ? 'active' : ''}`}
+          onClick={() => setMenuOpen((v) => !v)}
+          title="Opções & Controles"
+        >
+          ⚙
+        </button>
+
+        {menuOpen && (
+          <div className="tb-settings-popover">
+            <div className="tb-pop-title">Opções</div>
+            <button
+              className={`tb-pop-row ${viewMode === 'hd2d' ? 'on' : ''}`}
+              onClick={onToggleViewMode}
+            >
+              <span>Modo Gráfico</span>
+              <strong>{viewMode === 'hd2d' ? '2.5D HD-2D' : '2D Clássico'}</strong>
+            </button>
+            <button
+              className={`tb-pop-row ${musicEnabled ? 'on' : ''}`}
+              onClick={onToggleMusic}
+            >
+              <span>Trilha Sonora</span>
+              <strong>{musicEnabled ? 'Ligada' : 'Muda'}</strong>
+            </button>
+            <button
+              className={`tb-pop-row ${!muted ? 'on' : ''}`}
+              onClick={onToggleMute}
+            >
+              <span>Efeitos (SFX)</span>
+              <strong>{muted ? 'Mudo' : 'Ligado'}</strong>
+            </button>
+            <button
+              className={`tb-pop-row ${crtEnabled ? 'on' : ''}`}
+              onClick={onToggleCrt}
+            >
+              <span>Filtro CRT</span>
+              <strong>{crtEnabled ? 'Ligado' : 'Desligado'}</strong>
+            </button>
+            <div className="tb-pop-sep" />
+            <button
+              className="tb-pop-row"
+              onClick={() => {
+                setMenuOpen(false);
+                onToggleHelp();
+              }}
+            >
+              <span>Manual &amp; Atalhos</span>
+              <strong>?</strong>
+            </button>
+            {onSwitchGame && (
+              <button
+                className="tb-pop-row"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onSwitchGame();
+                }}
+              >
+                <span>Super Astro World</span>
+                <strong>→</strong>
+              </button>
+            )}
+          </div>
         )}
       </div>
     </header>
