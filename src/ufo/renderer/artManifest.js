@@ -34,6 +34,7 @@ export const ART_MANIFEST = {
     research: true, // /ufo-art/base_research.jpg
     barracks: true, // /ufo-art/base_barracks.jpg
     sectorMap: true, // /ufo-art/sector94_map.jpg
+    interceptSky: true, // /ufo-art/intercept_sky_bg.jpg
   },
   weapons: {
     rifle: true, // /ufo-art/wpn_rifle.jpg
@@ -47,6 +48,9 @@ export const ART_MANIFEST = {
     scout: true, // /ufo-art/ufo_scout.jpg
     harvester: true, // /ufo-art/ufo_harvester.jpg
     heavy_transport: true, // /ufo-art/ufo_heavy_transport.jpg
+    hullTex: true, // /ufo-art/ufo_hull_tex.jpg
+    floorTex: true, // /ufo-art/ufo_floor_tex.jpg
+    interceptSky: true, // /ufo-art/intercept_sky_bg.jpg
   },
   dilemmas: {
     dilemma_blackout_choice: true, // /ufo-art/dilemma_blackout_choice.jpg

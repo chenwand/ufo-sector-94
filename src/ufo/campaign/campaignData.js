@@ -38,6 +38,9 @@ export const UFO_TYPES = {
   scout: {
     id: 'scout',
     name: 'OVNI Batedor',
+    sizeLabel: 'PEQUENA',
+    footprintLabel: '7×7 · 1 Porta · 1 Reator',
+    accentColor: '#38bdf8',
     act: 1,
     hp: 135,
     firepower: 16,
@@ -52,6 +55,9 @@ export const UFO_TYPES = {
   harvester: {
     id: 'harvester',
     name: 'Sonda de Colheita',
+    sizeLabel: 'MÉDIA',
+    footprintLabel: '9×9 · 2 Portas · 2 Câmaras',
+    accentColor: '#5cff9d',
     act: 2,
     hp: 215,
     firepower: 24,
@@ -66,6 +72,9 @@ export const UFO_TYPES = {
   heavy_transport: {
     id: 'heavy_transport',
     name: 'Transporte Pesado',
+    sizeLabel: 'GRANDE',
+    footprintLabel: '11×11 · 2 Portas · 2 Reatores',
+    accentColor: '#c084fc',
     act: 3,
     hp: 310,
     firepower: 32,

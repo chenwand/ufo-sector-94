@@ -74,3 +74,15 @@ Before wiring new PNGs into Three.js, ALWAYS inspect every generated PNG via `re
   - `<key>_walk2.png`
   - `<key>_kneel.png`
   - `<key>_shoot.png`
+
+## 5. Direct Gemini API Batch Art (3×2 Catalogs & 16:9 Painted Scenes)
+
+For non-chroma-keyed painted art (Dossiers, Craftable Items, Weapons, UFOs, Dilemmas, Base S-94 cutaways, Satellite Maps, and Cutscene frames), generate directly via Node.js REST call using `GEMINI_API_KEY` from `.env.local` (never committed!) and `models/gemini-nano-banana-2.1`:
+
+- **Endpoint**: `https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-2.1:generateContent`
+- **Payload**: `{ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '16:9' } } }`
+- **Batching**: Group 6 related cards/icons into a single **3×2 edge-to-edge grid** (explicitly forbidding text/numbers/labels) and slice with a `12–14px` inset using PowerShell `System.Drawing` into optimized JPEGs:
+  - **Catalog items / weapons**: `360×240` JPEG (quality 88, ~12–20 KB each).
+  - **Dossiers / UFOs / Dilemmas / Briefings**: `560×360` JPEG (quality 88, ~30–45 KB each).
+  - **Full-bleed Base / Radar / Cutscene scenes**: `1120×630` JPEG (quality 86, ~150–205 KB each).
+- **Manifest & Subpath Safety**: Register every new asset in `src/ufo/renderer/artManifest.js` and always reference it via `assetUrl('ufo-art/...')`.

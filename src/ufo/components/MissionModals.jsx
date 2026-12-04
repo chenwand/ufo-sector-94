@@ -118,8 +118,12 @@ export default function MissionModals({
                 src={
                   campaignMission?.kind === 'final_bunker' && ART_MANIFEST.covers.bunker
                     ? assetUrl('ufo-art/briefing_bunker.jpg')
+                    : campaignMission?.kind === 'landed_ufo' && campaignMission?.ufoTypeId
+                    ? assetUrl(`ufo-art/ufo_${campaignMission.ufoTypeId}.jpg`)
                     : campaignMission?.biome === 'dam_industrial' && ART_MANIFEST.covers.dam
                     ? assetUrl('ufo-art/briefing_dam.jpg')
+                    : campaignMission?.ufoTypeId
+                    ? assetUrl(`ufo-art/ufo_${campaignMission.ufoTypeId}.jpg`)
                     : assetUrl('ufo-art/briefing_crash.jpg')
                 }
                 alt="Briefing Tático — Setor 94"

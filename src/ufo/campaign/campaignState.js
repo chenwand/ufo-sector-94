@@ -202,12 +202,25 @@ export function advanceRadarScan(prev) {
   advanceResearchPoints(c, 1);
   c.signalMeter = Math.min(100, c.signalMeter + 4);
 
-  // Spawn an aerial UFO if fewer than 2 non-final contacts exist
+  // Spawn an aerial UFO if fewer than 2 non-final contacts exist (progressive ship variety!)
   const regularContacts = c.contacts.filter((ct) => ct.kind !== 'final_bunker');
   if (regularContacts.length < 2) {
-    const ufoPool = c.act === 1 ? ['scout'] : c.act === 2 ? ['scout', 'harvester'] : ['harvester', 'heavy_transport'];
-    const ufoTypeId = ufoPool[Math.floor(Math.random() * ufoPool.length)];
-    const zonePool = SECTOR_ZONES.filter((z) => z.id !== 'old_bunker');
+    const roll = Math.random();
+    let ufoTypeId = 'scout';
+    if (c.act === 1) {
+      // Act 1: introduce Medium Harvester (30%) from Day 2+ so player sees ship variety early!
+      ufoTypeId = c.day >= 2 && roll < 0.3 ? 'harvester' : 'scout';
+    } else if (c.act === 2) {
+      // Act 2: 25% Scout, 50% Harvester, 25% Heavy Transport
+      ufoTypeId = roll < 0.25 ? 'scout' : roll < 0.75 ? 'harvester' : 'heavy_transport';
+    } else {
+      // Act 3: 15% Scout, 35% Harvester, 50% Heavy Transport
+      ufoTypeId = roll < 0.15 ? 'scout' : roll < 0.5 ? 'harvester' : 'heavy_transport';
+    }
+    const usedZoneIds = new Set(regularContacts.map((ct) => ct.zoneId));
+    const allZones = SECTOR_ZONES.filter((z) => z.id !== 'old_bunker');
+    const freshZones = allZones.filter((z) => !usedZoneIds.has(z.id));
+    const zonePool = freshZones.length > 0 ? freshZones : allZones;
     const zone = zonePool[Math.floor(Math.random() * zonePool.length)];
     const ufoSpec = UFO_TYPES[ufoTypeId];
     c.contacts.push({
@@ -215,12 +228,12 @@ export function advanceRadarScan(prev) {
       kind: 'aerial_ufo',
       ufoTypeId,
       zoneId: zone.id,
-      label: `${ufoSpec.name} — ${zone.name}`,
-      x: Math.max(12, Math.min(88, zone.x + Math.floor(Math.random() * 14 - 7))),
-      y: Math.max(14, Math.min(86, zone.y + Math.floor(Math.random() * 14 - 7))),
+      label: `${ufoSpec.name} (${ufoSpec.sizeLabel}) — ${zone.name}`,
+      x: Math.max(12, Math.min(88, zone.x + Math.floor(Math.random() * 10 - 5))),
+      y: Math.max(14, Math.min(86, zone.y + Math.floor(Math.random() * 10 - 5))),
       seed: Date.now() % 999999,
     });
-    c.hqLog.unshift(`📡 RADAR: ${ufoSpec.name} detectado invadindo ${zone.name}!`);
+    c.hqLog.unshift(`📡 RADAR: ${ufoSpec.name} [${ufoSpec.sizeLabel}] detectado em ${zone.name}!`);
   }
 
   checkPendingDilemma(c);

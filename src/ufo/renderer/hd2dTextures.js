@@ -335,6 +335,19 @@ export class HD2DMaterialLibrary {
     });
   }
 
+  _loadArtTexture(relPath) {
+    if (!this.artTextures) this.artTextures = new Map();
+    if (!this.artTextures.has(relPath)) {
+      const tex = this.textureLoader.load(assetUrl(relPath));
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.generateMipmaps = false;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      this.artTextures.set(relPath, tex);
+    }
+    return this.artTextures.get(relPath);
+  }
+
   getTerrainMaterial(terrain, variant, stateMode) {
     // stateMode: 'visible' | 'explored' | 'unexplored'
     if (stateMode === 'unexplored') {
@@ -347,18 +360,21 @@ export class HD2DMaterialLibrary {
     const v = variant % 3;
     const key = `${terrain}_${v}_${stateMode}`;
     if (!this.terrainMats.has(key)) {
-      const tex = makePixelTexture(createTerrainCanvas(terrain, v));
+      const tex =
+        terrain === TERRAIN.UFO_FLOOR
+          ? this._loadArtTexture('ufo-art/ufo_floor_tex.jpg')
+          : makePixelTexture(createTerrainCanvas(terrain, v));
       const opts = {
         map: tex,
-        roughness: terrain === TERRAIN.UFO_FLOOR || terrain === TERRAIN.SKYRANGER ? 0.52 : 0.92,
-        metalness: terrain === TERRAIN.UFO_FLOOR ? 0.45 : terrain === TERRAIN.SKYRANGER ? 0.35 : 0.04,
+        roughness: terrain === TERRAIN.UFO_FLOOR || terrain === TERRAIN.SKYRANGER ? 0.45 : 0.92,
+        metalness: terrain === TERRAIN.UFO_FLOOR ? 0.55 : terrain === TERRAIN.SKYRANGER ? 0.35 : 0.04,
       };
       if (stateMode === 'explored') {
         opts.color = new THREE.Color('#3c485e');
       } else if (terrain === TERRAIN.UFO_FLOOR) {
-        opts.emissive = new THREE.Color('#2ef2e2');
+        opts.emissive = new THREE.Color('#2ef2c8');
         opts.emissiveMap = makePixelTexture(createUfoEmissiveCanvas(TERRAIN.UFO_FLOOR));
-        opts.emissiveIntensity = 0.65;
+        opts.emissiveIntensity = 0.55;
       }
       this.terrainMats.set(key, new THREE.MeshStandardMaterial(opts));
     }
@@ -368,7 +384,10 @@ export class HD2DMaterialLibrary {
   getObjectMaterial(objType, visible) {
     const key = `${objType}_${visible ? 1 : 0}`;
     if (!this.objectMats.has(key)) {
-      const tex = makePixelTexture(createWallCanvas(objType));
+      const tex =
+        objType === OBJECT.UFO_WALL
+          ? this._loadArtTexture('ufo-art/ufo_hull_tex.jpg')
+          : makePixelTexture(createWallCanvas(objType));
       const isMetal =
         objType === OBJECT.UFO_WALL ||
         objType === OBJECT.UFO_DOOR_CLOSED ||

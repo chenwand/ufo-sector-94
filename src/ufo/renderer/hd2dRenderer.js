@@ -1008,7 +1008,18 @@ export class HD2DRenderer {
       }
       const ux = state.ufo?.cx ?? 16;
       const uy = state.ufo?.cy ?? 6;
-      this.ufoLight.position.set(ux, 1.6, uy);
+      this.ufoLight.position.set(ux, 1.8, uy);
+      const uClass = state.ufo?.ufoClass || 'small';
+      this.ufoLight.color.setHex(
+        biome === 'bunker_1962'
+          ? 0x39ff9e
+          : uClass === 'large'
+          ? 0xb366ff
+          : uClass === 'medium'
+          ? 0x39ff9e
+          : 0x38e8ff
+      );
+      this.ufoLight.distance = uClass === 'large' ? 16 : uClass === 'medium' ? 13.5 : 11;
       const bl = state.landmarks?.building;
       if (bl) {
         this.barnLight.position.set(bl.x, 1.5, bl.y);

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   OFFICERS,
   SECTOR_ZONES,
@@ -11,6 +11,7 @@ import {
 import { WEAPONS } from '../engine/constants';
 import InterceptionModal from './InterceptionModal';
 import BaseDioramaCanvas from './BaseDioramaCanvas';
+import SectorRadarCanvas from './SectorRadarCanvas';
 import Icon from './Icon';
 import { ART_MANIFEST, assetUrl } from '../renderer/artManifest';
 import { sfx } from '../audio/sfx';
@@ -142,6 +143,51 @@ export default function HQScreen({
   const [tab, setTab] = useState('base'); // 'base' | 'radar' | 'research' | 'hangar' | 'barracks'
   const [interceptContact, setInterceptContact] = useState(null);
   const [openDossierId, setOpenDossierId] = useState(null);
+  const [radarEvent, setRadarEvent] = useState(null);
+  const radarTimerRef = useRef(null);
+
+  useEffect(
+    () => () => {
+      if (radarTimerRef.current) clearTimeout(radarTimerRef.current);
+    },
+    []
+  );
+
+  const startInterceptChase = (ct) => {
+    if (radarEvent) return;
+    sfx.playReactionAlert();
+    setTab('radar');
+    setRadarEvent({
+      type: 'chase',
+      contactId: ct.id,
+      ufoTypeId: ct.ufoTypeId,
+      x: ct.x,
+      y: ct.y,
+      duration: 1650,
+    });
+    radarTimerRef.current = setTimeout(() => {
+      setRadarEvent(null);
+      setInterceptContact(ct);
+    }, 1650);
+  };
+
+  const startDropshipFlight = (ct) => {
+    if (radarEvent) return;
+    sfx.playTurnChime();
+    setTab('radar');
+    setRadarEvent({
+      type: 'dropship',
+      contactId: ct.id,
+      ufoTypeId: ct.ufoTypeId,
+      x: ct.x,
+      y: ct.y,
+      duration: 1050,
+    });
+    radarTimerRef.current = setTimeout(() => {
+      setRadarEvent(null);
+      onLaunchMission(ct);
+    }, 1050);
+  };
 
   const readySquad = campaign.roster.filter((s) => s.activeInSquad && s.status === 'ready');
   const pendingDilemma = campaign.pendingDilemmaId
@@ -391,6 +437,7 @@ export default function HQScreen({
                   />
                 )}
                 <SectorRadarOverlay contacts={campaign.contacts} />
+                <SectorRadarCanvas contacts={campaign.contacts} radarEvent={radarEvent} />
                 <div className="sector-sweep" />
                 <div className="sector-base-pin" style={{ left: '16%', top: '82%' }}>
                   <span><Icon name="star" size={14} /> BASE S-94</span>
@@ -411,9 +458,9 @@ export default function HQScreen({
                     onClick={() => {
                       sfx.playUiClick();
                       if (ct.kind === 'aerial_ufo') {
-                        if (campaign.interceptor.repairCycles === 0) setInterceptContact(ct);
+                        if (campaign.interceptor.repairCycles === 0) startInterceptChase(ct);
                       } else if (readySquad.length > 0) {
-                        onLaunchMission(ct);
+                        startDropshipFlight(ct);
                       }
                     }}
                   >
@@ -491,16 +538,14 @@ export default function HQScreen({
                                 <>
                                   <button
                                     className="retro-btn launch-btn"
-                                    disabled={campaign.interceptor.repairCycles > 0}
-                                    onClick={() => {
-                                      sfx.playUiClick();
-                                      setInterceptContact(ct);
-                                    }}
+                                    disabled={campaign.interceptor.repairCycles > 0 || Boolean(radarEvent)}
+                                    onClick={() => startInterceptChase(ct)}
                                   >
                                     <Icon name="plane" size={16} /> DECOLAR ({campaign.interceptor.name})
                                   </button>
                                   <button
                                     className="retro-btn"
+                                    disabled={Boolean(radarEvent)}
                                     onClick={() => {
                                       sfx.playUiClick();
                                       onInterceptionComplete(ct.id, {
@@ -515,11 +560,8 @@ export default function HQScreen({
                               ) : (
                                 <button
                                   className="retro-btn launch-btn"
-                                  disabled={readySquad.length === 0}
-                                  onClick={() => {
-                                    sfx.playTurnChime();
-                                    onLaunchMission(ct);
-                                  }}
+                                  disabled={readySquad.length === 0 || Boolean(radarEvent)}
+                                  onClick={() => startDropshipFlight(ct)}
                                 >
                                   <Icon name="dropship" size={16} /> LANÇAR FALCÃO-1 ({readySquad.length} AGENTES)
                                 </button>
@@ -932,9 +974,20 @@ export default function HQScreen({
           contact={interceptContact}
           interceptor={campaign.interceptor}
           onFinish={(outcome) => {
-            const cid = interceptContact.id;
+            const finished = interceptContact;
             setInterceptContact(null);
-            onInterceptionComplete(cid, outcome);
+            onInterceptionComplete(finished.id, outcome);
+            // Play post-interception crash spiral or escape/RTB animation right on the Radar!
+            setRadarEvent({
+              type: outcome.result === 'shot_down' ? 'crash' : 'escape',
+              contactId: finished.id,
+              ufoTypeId: finished.ufoTypeId,
+              x: finished.x,
+              y: finished.y,
+              startTime: performance.now(),
+              duration: 1600,
+            });
+            radarTimerRef.current = setTimeout(() => setRadarEvent(null), 1600);
           }}
         />
       )}

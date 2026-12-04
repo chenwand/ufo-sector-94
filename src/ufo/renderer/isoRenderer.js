@@ -476,6 +476,16 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
           } else {
             const objCanvas = pixelAtlas.getObject(tile.object, tile.visible);
             ctx.drawImage(objCanvas, pos.x - 32, pos.y + TILE_H - 76);
+            if (tile.object === OBJECT.UFO_WALL && tile.visible) {
+              const uClass = state.ufo?.ufoClass || 'small';
+              const rimCol =
+                uClass === 'large'
+                  ? 'rgba(192,132,252,0.58)'
+                  : uClass === 'medium'
+                  ? 'rgba(92,255,157,0.58)'
+                  : 'rgba(56,189,248,0.58)';
+              drawDiamond(ctx, pos.x, pos.y - 26, null, rimCol, 1.6);
+            }
           }
 
           // Animated pulsing plasma orb above the UFO Power Core or 1962 Monolith glow!
@@ -488,9 +498,23 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
             ctx.arc(orbX, orbY, 7 + pulse * 1.6, 0, Math.PI * 2);
             ctx.fill();
             if (tile.visible) {
+              const uClass = state.ufo?.ufoClass || 'small';
+              const coreRgb =
+                uClass === 'large'
+                  ? '192, 132, 252'
+                  : uClass === 'medium'
+                  ? '57, 255, 158'
+                  : '56, 232, 255';
+              dynamicLights.push({
+                x: orbX,
+                y: orbY,
+                r: uClass === 'large' ? 160 : uClass === 'medium' ? 135 : 115,
+                color: coreRgb,
+                alpha: 0.28 + pulse * 0.08,
+              });
               ctx.fillStyle = '#e8fff0';
               ctx.fillRect(orbX - 3, orbY - 3, 4, 4);
-              ctx.strokeStyle = 'rgba(130, 255, 195, 0.75)';
+              ctx.strokeStyle = `rgba(${coreRgb}, 0.78)`;
               ctx.lineWidth = 1.5;
               ctx.beginPath();
               ctx.ellipse(orbX, orbY, 13, 5, Math.sin(time * 0.003) * 0.4, 0, Math.PI * 2);

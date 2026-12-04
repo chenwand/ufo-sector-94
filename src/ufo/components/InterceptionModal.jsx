@@ -1,6 +1,119 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AIR_WEAPONS, UFO_TYPES } from '../campaign/campaignData';
+import { assetUrl } from '../renderer/artManifest';
 import { sfx } from '../audio/sfx';
+
+let skyBgImg = null;
+if (typeof Image !== 'undefined') {
+  skyBgImg = new Image();
+  skyBgImg.src = assetUrl('ufo-art/intercept_sky_bg.jpg');
+}
+
+function drawAlienShipSilhouette(ctx, ufoId, x, y, now, flash) {
+  ctx.save();
+  ctx.translate(x, y);
+  const hit = flash > 0.2;
+
+  if (ufoId === 'heavy_transport') {
+    // LARGE (11x11) Heavy Alien Transport Cruiser — imposing twin-nacelle warship!
+    const aura = ctx.createRadialGradient(0, 0, 8, 0, 0, 62);
+    aura.addColorStop(0, hit ? 'rgba(255,240,180,0.6)' : 'rgba(192,132,252,0.34)');
+    aura.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, 0, 62, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = hit ? '#ffffff' : '#24293d';
+    ctx.strokeStyle = hit ? '#ffe066' : '#c084fc';
+    ctx.lineWidth = 2;
+    // Main armored fuselage
+    ctx.beginPath();
+    ctx.moveTo(0, -24);
+    ctx.lineTo(22, -16);
+    ctx.lineTo(48, -6);
+    ctx.lineTo(42, 14);
+    ctx.lineTo(18, 18);
+    ctx.lineTo(-18, 18);
+    ctx.lineTo(-42, 14);
+    ctx.lineTo(-48, -6);
+    ctx.lineTo(-22, -16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner armored spine & bridge
+    ctx.fillStyle = hit ? '#fff' : '#353e59';
+    ctx.fillRect(-16, -12, 32, 20);
+    ctx.strokeRect(-16, -12, 32, 20);
+
+    // 3 pulsing heavy plasma thrusters
+    const glow = now % 240 < 120 ? '#5cff9d' : '#d8b4fe';
+    ctx.fillStyle = glow;
+    ctx.fillRect(-34, 4, 10, 4);
+    ctx.fillRect(-6, 10, 12, 4);
+    ctx.fillRect(24, 4, 10, 4);
+  } else if (ufoId === 'harvester') {
+    // MEDIUM (9x9) Harvester — wide ringed saucer with glowing emerald tractor core!
+    const aura = ctx.createRadialGradient(0, 0, 6, 0, 0, 48);
+    aura.addColorStop(0, hit ? 'rgba(255,240,180,0.6)' : 'rgba(92,255,157,0.36)');
+    aura.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, 0, 48, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = hit ? '#ffffff' : '#1f3d36';
+    ctx.strokeStyle = hit ? '#ffe066' : '#5cff9d';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 42, 17, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Twin harvesting pods + central dome
+    ctx.beginPath();
+    ctx.ellipse(0, -4, 21, 9, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#5cff9d';
+    ctx.globalAlpha = 0.5 + 0.35 * Math.sin(now * 0.01);
+    ctx.beginPath();
+    ctx.arc(0, 2, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // 4 perimeter lights
+    ctx.fillStyle = now % 260 < 130 ? '#39ff14' : '#a7f3d0';
+    for (const lx of [-28, -12, 12, 28]) {
+      ctx.fillRect(lx - 2, -1, 4, 3);
+    }
+  } else {
+    // SMALL (7x7) Scout UFO — compact agile silver-cyan saucer
+    const aura = ctx.createRadialGradient(0, 0, 4, 0, 0, 34);
+    aura.addColorStop(0, hit ? 'rgba(255,240,180,0.6)' : 'rgba(56,189,248,0.34)');
+    aura.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, 0, 34, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = hit ? '#ffffff' : '#244052';
+    ctx.strokeStyle = hit ? '#ffe066' : '#38bdf8';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 28, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(0, -4, 13, 6, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = now % 280 < 140 ? '#38bdf8' : '#bae6fd';
+    ctx.fillRect(-16, -1, 4, 3);
+    ctx.fillRect(-2, 1, 4, 3);
+    ctx.fillRect(12, -1, 4, 3);
+  }
+  ctx.restore();
+}
 
 const STANCES = {
   standoff: { label: 'CAUTELOSO', targetDist: 72, ufoHitChance: 0.34, desc: 'Longo alcance (Mísseis)' },
@@ -178,33 +291,43 @@ export default function InterceptionModal({ contact, interceptor, onFinish }) {
         });
       }
 
-      // Draw authentic 1994 CRT Green-Vector Air Combat Radar Canvas!
+      // Draw atmospheric painted night sky + 1994 tactical HUD air combat canvas!
       const canvas = canvasRef.current;
       if (canvas) {
         const ctx = canvas.getContext('2d');
         const W = canvas.width;
         const H = canvas.height;
-        ctx.fillStyle = '#040b08';
+        ctx.fillStyle = '#040b0e';
         ctx.fillRect(0, 0, W, H);
 
+        // Scrolling high-altitude storm clouds backdrop
+        if (skyBgImg && skyBgImg.complete && skyBgImg.naturalWidth > 0) {
+          const scrollBg = (now * 0.032) % H;
+          ctx.save();
+          ctx.globalAlpha = 0.72;
+          ctx.drawImage(skyBgImg, 0, scrollBg - H, W, H);
+          ctx.drawImage(skyBgImg, 0, scrollBg, W, H);
+          ctx.restore();
+        }
+
         // Tactical CRT range rings & scrolling radar grid
-        ctx.strokeStyle = 'rgba(65, 210, 125, 0.16)';
+        ctx.strokeStyle = 'rgba(92, 255, 157, 0.14)';
         ctx.lineWidth = 1;
-        const scrollY = (now * 0.04) % 28;
-        for (let y = scrollY; y < H; y += 28) {
+        const scrollY = (now * 0.045) % 32;
+        for (let y = scrollY; y < H; y += 32) {
           ctx.beginPath();
           ctx.moveTo(0, y);
           ctx.lineTo(W, y);
           ctx.stroke();
         }
-        for (let x = 26; x < W; x += 36) {
+        for (let x = 32; x < W; x += 44) {
           ctx.beginPath();
           ctx.moveTo(x, 0);
           ctx.lineTo(x, H);
           ctx.stroke();
         }
 
-        // Distance scale bar on left
+        // Distance scale bar
         const ufoY = 58;
         const jetY = ufoY + 24 + (sim.dist / 95) * (H - 118);
         const cx = W / 2;
@@ -213,37 +336,26 @@ export default function InterceptionModal({ contact, interceptor, onFinish }) {
         const r1Px = (w1.range / 95) * (H - 118);
         const r2Px = (w2.range / 95) * (H - 118);
         ctx.setLineDash([4, 4]);
-        ctx.strokeStyle = 'rgba(255, 212, 59, 0.32)';
+        ctx.strokeStyle = 'rgba(255, 212, 59, 0.38)';
         ctx.beginPath();
         ctx.arc(cx, jetY, r1Px, Math.PI * 1.15, Math.PI * 1.85);
         ctx.stroke();
-        ctx.strokeStyle = 'rgba(255, 89, 94, 0.35)';
+        ctx.strokeStyle = 'rgba(255, 89, 94, 0.42)';
         ctx.beginPath();
         ctx.arc(cx, jetY, r2Px, Math.PI * 1.15, Math.PI * 1.85);
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Draw UFO vector silhouette (wobbling slightly!)
-        const ufoX = cx + Math.sin(now * 0.0022) * 18;
+        // Draw class-specific proportional UFO silhouette (Scout / Harvester / Heavy Transport!)
+        const wobble = ufoSpec.id === 'heavy_transport' ? 10 : ufoSpec.id === 'harvester' ? 16 : 24;
+        const ufoX = cx + Math.sin(now * 0.0022) * wobble;
         if (sim.ufoHp > 0) {
-          ctx.save();
-          ctx.translate(ufoX, ufoY);
-          ctx.fillStyle = sim.flashUfo > 0.2 ? '#ffffff' : '#264d42';
-          ctx.strokeStyle = sim.flashUfo > 0.2 ? '#ffe066' : '#5cff9d';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.ellipse(0, 0, 34, 14, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.ellipse(0, -5, 16, 7, 0, 0, Math.PI * 2);
-          ctx.stroke();
-          // Pulsing emerald engine lights
-          ctx.fillStyle = now % 300 < 150 ? '#39ff14' : '#b2f2bb';
-          ctx.fillRect(-20, -1, 5, 3);
-          ctx.fillRect(-2, 2, 5, 3);
-          ctx.fillRect(15, -1, 5, 3);
-          ctx.restore();
+          drawAlienShipSilhouette(ctx, ufoSpec.id, ufoX, ufoY, now, sim.flashUfo);
+          // Target lock reticle brackets around UFO
+          const lockR = ufoSpec.id === 'heavy_transport' ? 52 : ufoSpec.id === 'harvester' ? 44 : 32;
+          ctx.strokeStyle = sim.dist <= w1.range ? 'rgba(248, 113, 113, 0.85)' : 'rgba(92, 255, 157, 0.45)';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(ufoX - lockR, ufoY - 24, lockR * 2, 48);
         }
 
         // Draw Águia-1 Interceptor vector silhouette!
@@ -322,7 +434,8 @@ export default function InterceptionModal({ contact, interceptor, onFinish }) {
         ctx.font = 'bold 11px monospace';
         ctx.fillStyle = '#5cff9d';
         ctx.fillText(`DIST: ${Math.round(sim.dist)} KM`, 10, 18);
-        ctx.fillText(`ALVO: ${ufoSpec.name.toUpperCase()}`, 10, 34);
+        ctx.fillStyle = ufoSpec.accentColor || '#5cff9d';
+        ctx.fillText(`ALVO: ${ufoSpec.name.toUpperCase()} [${ufoSpec.sizeLabel || 'PEQUENA'}]`, 10, 34);
         ctx.textAlign = 'right';
         ctx.fillStyle = '#ffd43b';
         ctx.fillText(`COMBUSTÍVEL: ${Math.round(sim.fuel)}%`, W - 10, 18);
@@ -334,17 +447,46 @@ export default function InterceptionModal({ contact, interceptor, onFinish }) {
 
     rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
-  }, [interceptor.maxHp, ufoSpec.firepower, ufoSpec.hp, ufoSpec.name, w1, w2]);
+  }, [interceptor.maxHp, ufoSpec.accentColor, ufoSpec.firepower, ufoSpec.hp, ufoSpec.id, ufoSpec.name, ufoSpec.sizeLabel, w1, w2]);
 
   return (
     <div className="ufo-modal-backdrop">
       <div className="hq-intercept-modal">
         <div className="intercept-head">
-          <span>✈ MONITOR DE INTERCEPTAÇÃO AÉREA — ÁGUIA-1</span>
-          <span className="intercept-tag">SETOR 94 // 1994</span>
+          <span>✈ MONITOR DE INTERCEPTAÇÃO — {interceptor.name.toUpperCase()}</span>
+          <span className="intercept-tag" style={{ color: ufoSpec.accentColor || '#5cff9d' }}>
+            CLASSE {ufoSpec.sizeLabel || 'PEQUENA'}
+          </span>
         </div>
 
-        <canvas ref={canvasRef} width={520} height={255} className="intercept-canvas" />
+        {/* Target Ship Identification Strip with real artwork, size & specs! */}
+        <div className="intercept-target-card">
+          <img
+            src={assetUrl(`ufo-art/ufo_${ufoSpec.id}.jpg`)}
+            alt={ufoSpec.name}
+            className="intercept-target-img"
+          />
+          <div className="intercept-target-info">
+            <div className="iti-top">
+              <strong>{ufoSpec.name}</strong>
+              <span
+                className="iti-size-badge"
+                style={{
+                  borderColor: ufoSpec.accentColor || '#5cff9d',
+                  color: ufoSpec.accentColor || '#5cff9d',
+                }}
+              >
+                {ufoSpec.sizeLabel || 'PEQUENA'}
+              </span>
+            </div>
+            <small>{ufoSpec.footprintLabel || '7×7 · 1 Porta · 1 Reator'}</small>
+            <small>
+              Casco {ufoSpec.hp} HP · Fogo {ufoSpec.firepower} · Tripulação {ufoSpec.aliensCrash}–{ufoSpec.aliensLanded} hostis
+            </small>
+          </div>
+        </div>
+
+        <canvas ref={canvasRef} width={520} height={240} className="intercept-canvas" />
 
         <div className="intercept-status">{telemetry.statusText}</div>
 
