@@ -32,6 +32,7 @@ function createTile(terrain = TERRAIN.GRASS, object = OBJECT.NONE, variant = 0) 
     smoke: 0,
     fire: 0,
     flare: 0,
+    roof: false,
     corpses: [],
   };
 }
@@ -199,6 +200,56 @@ function buildMission(seed, options) {
     mark(bridgeW - 1, damCanalY - 1, bridgeW + 2, damCanalY + 2, 2); // Keep both bridge approaches open!
     mark(bridgeE - 1, damCanalY - 1, bridgeE + 2, damCanalY + 2, 2);
     mark(0, damCanalY + 2, MAP_SIZE - 1, damCanalY + 2, 1);
+  } else if (biome === 'base_s94') {
+    // Underground Base S-94: 100% indoor concrete & tactical corridors connecting 4 wings!
+    for (let y = 0; y < MAP_SIZE; y++) {
+      for (let x = 0; x < MAP_SIZE; x++) {
+        setTile(x, y, TERRAIN.CONCRETE, OBJECT.NONE);
+        grid[y][x].roof = true;
+      }
+    }
+    // Outer subterranean bunker perimeter walls
+    for (let i = 0; i < MAP_SIZE; i++) {
+      setTile(i, 0, TERRAIN.CONCRETE, OBJECT.WALL_STONE);
+      setTile(i, MAP_SIZE - 1, TERRAIN.CONCRETE, OBJECT.WALL_STONE);
+      setTile(0, i, TERRAIN.CONCRETE, OBJECT.WALL_STONE);
+      setTile(MAP_SIZE - 1, i, TERRAIN.CONCRETE, OBJECT.WALL_STONE);
+    }
+    // Main tactical cross corridors (3 tiles wide so squad & aliens can flank!)
+    for (let x = 1; x < MAP_SIZE - 1; x++) {
+      for (let y = 13; y <= 15; y++) setTile(x, y, TERRAIN.ASPHALT, OBJECT.NONE);
+    }
+    for (let y = 1; y < MAP_SIZE - 1; y++) {
+      for (let x = 12; x <= 14; x++) setTile(x, y, TERRAIN.ASPHALT, OBJECT.NONE);
+    }
+    mark(1, 12, MAP_SIZE - 2, 16, 1);
+    mark(11, 1, 15, MAP_SIZE - 2, 1);
+
+    // NW Wing: Dr. Helena's Xenobiology Lab (x=2..10, y=2..10)
+    for (let y = 2; y <= 10; y++) {
+      for (let x = 2; x <= 10; x++) {
+        const edge = x === 2 || x === 10 || y === 2 || y === 10;
+        const door = (x === 10 && (y === 5 || y === 6)) || (y === 10 && (x === 5 || x === 6));
+        setTile(x, y, TERRAIN.UFO_FLOOR, edge && !door ? OBJECT.WALL_STONE : OBJECT.NONE);
+      }
+    }
+    setTile(4, 4, TERRAIN.UFO_FLOOR, OBJECT.UFO_CONSOLE);
+    setTile(8, 4, TERRAIN.UFO_FLOOR, OBJECT.UFO_CONSOLE);
+    setTile(4, 8, TERRAIN.UFO_FLOOR, OBJECT.CRATE);
+    mark(2, 2, 10, 10, 2);
+
+    // SE Wing: Base S-94 Power Reactor & Engineering Bay (x=17..25, y=18..25)
+    for (let y = 18; y <= 25; y++) {
+      for (let x = 17; x <= 25; x++) {
+        const edge = x === 17 || x === 25 || y === 18 || y === 25;
+        const door = (x === 17 && (y === 21 || y === 22)) || (y === 18 && (x === 20 || x === 21));
+        setTile(x, y, TERRAIN.UFO_FLOOR, edge && !door ? OBJECT.WALL_STONE : OBJECT.NONE);
+      }
+    }
+    setTile(21, 21, TERRAIN.UFO_FLOOR, OBJECT.UFO_CORE);
+    setTile(19, 20, TERRAIN.UFO_FLOOR, OBJECT.UFO_CONSOLE);
+    setTile(23, 23, TERRAIN.UFO_FLOOR, OBJECT.CRATE);
+    mark(17, 18, 25, 25, 2);
   } else if (biome === 'bunker_1962') {
     const ry = rint(12, 15);
     for (let x = 1; x < MAP_SIZE - 1; x++) {
@@ -216,11 +267,11 @@ function buildMission(seed, options) {
     }
   }
 
-  // ---------- 2. Dropship LZ (SW corner, sized for large Falcão-1 transport!) ----------
+  // ---------- 2. Dropship LZ (SW corner; skipped indoors in Base S-94 Defense!) ----------
   const lzGround = biome === 'farm_night' ? TERRAIN.DIRT : TERRAIN.CONCRETE;
   for (let y = MAP_SIZE - 7; y <= MAP_SIZE - 2; y++) {
     for (let x = 1; x <= 6; x++) {
-      const isPad = x >= 2 && x <= 5 && y >= MAP_SIZE - 6 && y <= MAP_SIZE - 3;
+      const isPad = biome !== 'base_s94' && x >= 2 && x <= 5 && y >= MAP_SIZE - 6 && y <= MAP_SIZE - 3;
       setTile(x, y, isPad ? TERRAIN.SKYRANGER : lzGround, OBJECT.NONE);
     }
   }
@@ -306,12 +357,21 @@ function buildMission(seed, options) {
         (secondDoorPos && x === secondDoorPos.x && y === secondDoorPos.y);
       if (isDoor) {
         setTile(x, y, TERRAIN.UFO_FLOOR, OBJECT.UFO_DOOR_CLOSED);
+        grid[y][x].roof = true;
       } else if (breachPos && x === breachPos.x && y === breachPos.y) {
         setTile(x, y, TERRAIN.SCORCH, OBJECT.RUBBLE);
+        grid[y][x].roof = false;
       } else if (isHull(dx, dy)) {
         setTile(x, y, TERRAIN.UFO_FLOOR, OBJECT.UFO_WALL);
+        grid[y][x].roof = true;
       } else {
         setTile(x, y, TERRAIN.UFO_FLOOR, OBJECT.NONE);
+        // Intact landed UFOs have a 100% sealed roof; crash sites have a torn roof right behind the breach
+        const nearBreach =
+          missionKind === 'crash_site' &&
+          breachPos &&
+          Math.hypot(x - breachPos.x, y - breachPos.y) <= 1.25;
+        grid[y][x].roof = !nearBreach;
       }
     }
   }
@@ -322,7 +382,20 @@ function buildMission(seed, options) {
   // - Harvester (medium): internal dividing bulkhead + harvest consoles + 1 reactor
   // - Heavy Transport (large): twin reactors + command bridge consoles + alien cargo bay crates!
   if (biome === 'bunker_1962') {
+    // Upgraded Alien Underground Base: Central Signal Monolith + Twin Psi-Reactors + Inner Guard Pillars!
     setTile(cx, cy, TERRAIN.UFO_FLOOR, OBJECT.MONOLITH);
+    for (const side of [-1, 1]) {
+      const rx = cx + perpVec.x * side * 2;
+      const ry = cy + perpVec.y * side * 2;
+      if (inBounds(rx, ry) && isInterior(rx - cx, ry - cy)) {
+        setTile(rx, ry, TERRAIN.UFO_FLOOR, OBJECT.UFO_CORE);
+      }
+      const px = cx + doorVec.x * 2 + perpVec.x * side * 2;
+      const py = cy + doorVec.y * 2 + perpVec.y * side * 2;
+      if (inBounds(px, py) && isInterior(px - cx, py - cy)) {
+        setTile(px, py, TERRAIN.UFO_FLOOR, OBJECT.UFO_WALL);
+      }
+    }
   } else if (ufoClass === 'large') {
     // Twin UFO Power Cores (chain-explosion dream!)
     setTile(cx + perpVec.x * 2, cy + perpVec.y * 2, TERRAIN.UFO_FLOOR, OBJECT.UFO_CORE);
@@ -542,6 +615,14 @@ function buildMission(seed, options) {
     scatter(36, (t) =>
       t.terrain === TERRAIN.CONCRETE && rng() < 0.25 ? (rng() < 0.7 ? OBJECT.CRATE : OBJECT.WALL_STONE) : null
     );
+  } else if (biome === 'base_s94') {
+    // Tactical crates & corridor lamps inside Base S-94 (no outdoor trees or tractors!)
+    placeCrateCluster();
+    placeCrateCluster();
+    placeLamps(4);
+    scatter(22, (t) =>
+      t.terrain === TERRAIN.CONCRETE && rng() < 0.22 ? OBJECT.CRATE : null
+    );
   } else if (biome === 'bunker_1962') {
     building = placeBuilding(5, 6, 4, 5);
     placeWallLine();
@@ -624,6 +705,9 @@ function buildMission(seed, options) {
       flares: tpl.flares ?? 2,
       kneeling: false,
       alive: true,
+      morale: 100,
+      bravery: tpl.bravery ?? (portraitId === 'sol_1' ? 80 : portraitId === 'sol_2' ? 72 : portraitId === 'sol_3' ? 68 : 62),
+      panicState: null,
       reservedTuMode: 'none',
       kills: 0,
     };
@@ -816,6 +900,10 @@ function buildMission(seed, options) {
       medikits: 0,
       kneeling: false,
       alive: true,
+      morale: 100,
+      bravery: sp.isLeader ? 90 : 75,
+      panicState: null,
+      psiUsedThisTurn: false,
       reservedTuMode: 'none',
       kills: 0,
       lastKnownTarget: null,
@@ -826,9 +914,13 @@ function buildMission(seed, options) {
   const mission = {
     seed,
     biome,
+    missionKind,
+    hasDropship: biome !== 'base_s94',
+    dropshipPanic: null, // { unitId, unitName, turnsLeft } when a panicking soldier fires up Falcão-1!
+    chryssalidSpotted: false,
     grid,
     units,
-    ufo: { cx, cy, r, ufoClass, doorSide },
+    ufo: { cx, cy, r, ufoClass, doorSide, missionKind, breachPos, doorPos, secondDoorPos },
     landmarks: {
       building: building
         ? { x: building.x + building.w / 2 - 0.5, y: building.y + building.h / 2 - 0.5 }

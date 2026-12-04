@@ -40,6 +40,39 @@ export function planAlienAction(grid, units, alien) {
   const xcomUnits = units.filter((u) => u.team === 'xcom' && u.alive);
   const visibleTargets = xcomUnits.filter((s) => canUnitSeeUnit(grid, alien, s));
 
+  // Sectoid Leader Psionic Panic Attack (classic 1994 telepathic link via any spotting alien!)
+  if (
+    alien.isLeader &&
+    alien.species === 'sectoid_leader' &&
+    !alien.psiUsedThisTurn &&
+    alien.tu >= 18 &&
+    xcomUnits.length > 0
+  ) {
+    const aliveAliens = units.filter((u) => u.team === 'alien' && u.alive);
+    const spottedByHive = xcomUnits.filter(
+      (s) =>
+        Math.hypot(s.x - alien.x, s.y - alien.y) <= 16 &&
+        aliveAliens.some((a) => canUnitSeeUnit(grid, a, s))
+    );
+    if (spottedByHive.length > 0) {
+      const psiChance = visibleTargets.length === 0 ? 0.85 : 0.45;
+      if (Math.random() < psiChance) {
+        // Target the most vulnerable mind (lowest bravery + morale)
+        const psiTarget = spottedByHive.reduce((best, s) => {
+          const score = (s.bravery ?? 65) + (s.morale ?? 100) * 0.5;
+          const bestScore = (best.bravery ?? 65) + (best.morale ?? 100) * 0.5;
+          return score < bestScore ? s : best;
+        }, spottedByHive[0]);
+        return {
+          type: 'psi_panic',
+          targetId: psiTarget.id,
+          targetX: psiTarget.x,
+          targetY: psiTarget.y,
+        };
+      }
+    }
+  }
+
   // Dedicated aggressive predator AI for the giant Predador Carmesim (chryssalid)!
   if (alien.species === 'chryssalid') {
     const nearest = xcomUnits.reduce((best, s) => {

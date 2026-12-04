@@ -237,6 +237,30 @@ export function advanceRadarScan(prev) {
   }
 
   checkPendingDilemma(c);
+
+  // Alien Retaliation: Base S-94 Invasion in Act 2+ when Signal pressure is high!
+  if (
+    c.act >= 2 &&
+    c.signalMeter >= 55 &&
+    !c.baseDefenseCompleted &&
+    !c.contacts.some((ct) => ct.kind === 'base_defense') &&
+    (c.signalMeter >= 75 || Math.random() < 0.45)
+  ) {
+    c.contacts.unshift({
+      id: 'base_defense_s94',
+      kind: 'base_defense',
+      ufoTypeId: 'harvester',
+      zoneId: 'base_s94',
+      label: '🚨 ALERTA VERMELHO — INVASÃO DA BASE S-94!',
+      x: 34,
+      y: 42,
+      seed: (Date.now() % 899999) + 10000,
+    });
+    c.hqLog.unshift(
+      '🚨 INVASÃO DA BASE S-94! Forças alienígenas romperam o Hangar! Defenda a base imediatamente!'
+    );
+  }
+
   if (c.signalMeter >= 100 && !c.ending) {
     c.ending = 'defeat_signal';
   }
@@ -339,9 +363,11 @@ export function applyBattleResult(prev, contact, battleResult) {
     }
   }
 
+  const isBaseDefense = contact.kind === 'base_defense';
+
   if (battleResult.victory) {
     c.missionsCompleted += 1;
-    const lootMult = isLanded ? 1.5 : 1.0;
+    const lootMult = isBaseDefense ? 1.8 : isLanded ? 1.5 : 1.0;
     const isoGain = Math.round(ufo.lootIsotope * lootMult);
     const alloyGain = Math.round(ufo.lootAlloys * lootMult);
     const fundGain = Math.round(ufo.lootFunds * lootMult);
@@ -349,11 +375,18 @@ export function applyBattleResult(prev, contact, battleResult) {
     c.resources.isotope += isoGain;
     c.resources.alloys += alloyGain;
     c.resources.funds += fundGain;
-    c.signalMeter = Math.max(0, c.signalMeter - (isLanded ? 10 : 7));
+    c.signalMeter = Math.max(0, c.signalMeter - (isBaseDefense ? 24 : isLanded ? 10 : 7));
 
-    c.hqLog.unshift(
-      `🏆 VITÓRIA em ${contact.label}! Recuperado: +${isoGain} Isótopo-115, +${alloyGain} Ligas, +$${fundGain}.`
-    );
+    if (isBaseDefense) {
+      c.baseDefenseCompleted = true;
+      c.hqLog.unshift(
+        `🛡️ BASE S-94 DEFESA VITORIOSA! Invasores repelidos (-24% Sinal, +$${fundGain}, +${alloyGain} Ligas)!`
+      );
+    } else {
+      c.hqLog.unshift(
+        `🏆 VITÓRIA em ${contact.label}! Recuperado: +${isoGain} Isótopo-115, +${alloyGain} Ligas, +$${fundGain}.`
+      );
+    }
 
     advanceResearchPoints(c, 1);
 
@@ -361,8 +394,13 @@ export function applyBattleResult(prev, contact, battleResult) {
       c.ending = c.truthScore >= c.silenceScore ? 'truth' : 'silence';
     }
   } else {
-    c.signalMeter = Math.min(100, c.signalMeter + 18);
-    c.hqLog.unshift(`💀 DERROTA em ${contact.label}! Medidor do Sinal disparou (+18%).`);
+    if (isBaseDefense) {
+      c.ending = 'defeat_signal';
+      c.hqLog.unshift('💀 A BASE S-94 CAIU! Invasão alienígena destruiu o Quartel-General.');
+    } else {
+      c.signalMeter = Math.min(100, c.signalMeter + 18);
+      c.hqLog.unshift(`💀 DERROTA em ${contact.label}! Medidor do Sinal disparou (+18%).`);
+    }
   }
 
   // Check defeat conditions

@@ -209,6 +209,10 @@ export function resolveExplosion(grid, units, centerX, centerY, attacker, stats,
 
       // Scorch, thick smoke & lingering fire!
       if (dist <= 1.45) tile.terrain = TERRAIN.SCORCH;
+      // Heavy explosions (e.g. UFO reactor detonation) can blow open the roof!
+      if (maxDmg >= 80 && dist <= 1.25 && tile.roof) {
+        tile.roof = false;
+      }
       tile.smoke = Math.min(4, tile.smoke + (dist <= 1.25 ? 4 : 2));
       const objProps = OBJECT_PROPS[tile.object];
       if (dist <= 1.25 || (objProps?.flammable && dist <= radius) || (dist <= 1.85 && Math.random() < 0.55)) {

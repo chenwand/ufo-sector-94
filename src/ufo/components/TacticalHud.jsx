@@ -66,7 +66,7 @@ export default function TacticalHud({
               <div className="mq-bars">
                 <span>{sel.name.split(' ')[1] || sel.name}</span>
                 <small>
-                  {sel.hp} HP · {sel.tu} TU
+                  {sel.hp} HP · {sel.tu} TU · 🧠{sel.morale ?? 100}
                 </small>
               </div>
             </button>
@@ -194,6 +194,24 @@ export default function TacticalHud({
                     <span className="cbar-num">
                       {sel.tu}/{sel.maxTu}
                     </span>
+                  </div>
+                  <div className="cbar-row" title={`Moral (${sel.morale ?? 100}/100) · Coragem ${sel.bravery ?? 68}`}>
+                    <span className="cbar-lbl">MOR</span>
+                    <div className="cbar-track">
+                      <div
+                        className="cbar-fill"
+                        style={{
+                          width: `${sel.morale ?? 100}%`,
+                          background:
+                            (sel.morale ?? 100) < 45
+                              ? '#ff4d4f'
+                              : (sel.morale ?? 100) < 70
+                              ? '#ffa940'
+                              : '#a78bfa',
+                        }}
+                      />
+                    </div>
+                    <span className="cbar-num">{sel.morale ?? 100}%</span>
                   </div>
                 </div>
                 <div className="active-weapon-meta">

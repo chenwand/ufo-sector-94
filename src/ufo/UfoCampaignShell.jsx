@@ -116,7 +116,9 @@ export default function UfoCampaignShell({ onSwitchGame }) {
     const ufo = UFO_TYPES[activeContact.ufoTypeId] || UFO_TYPES.scout;
     const zone = SECTOR_ZONES.find((z) => z.id === activeContact.zoneId);
     const biome =
-      activeContact.kind === 'final_bunker'
+      activeContact.kind === 'base_defense'
+        ? 'base_s94'
+        : activeContact.kind === 'final_bunker'
         ? 'bunker_1962'
         : zone?.biome || 'farm_night';
     const alienCount =
@@ -124,6 +126,8 @@ export default function UfoCampaignShell({ onSwitchGame }) {
         ? ufo.aliensCrash
         : activeContact.kind === 'final_bunker'
         ? 7
+        : activeContact.kind === 'base_defense'
+        ? 6
         : ufo.aliensLanded;
     const accuracyBonus = campaign.research.completed.includes('autopsy_gray') ? 10 : 0;
     const chryssalidBonus = campaign.research.completed.includes('autopsy_chryssalid') ? 15 : 0;

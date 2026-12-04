@@ -5,6 +5,7 @@ import {
   TERRAIN,
   OBJECT,
   GRENADE_SPEC,
+  FLARE_SPEC,
 } from '../engine/constants.js';
 import { pixelAtlas } from './pixelAtlas.js';
 import { ART_MANIFEST, assetUrl } from './artManifest.js';
@@ -676,8 +677,8 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
     }
   }
 
-  // Parked Falcão-1 Dropship (2D Isometric Sync on SW LZ edge — full troop-transport scale!)
-  {
+  // Parked Falcão-1 Dropship (2D Isometric Sync on SW LZ edge — hidden indoors in Base S-94!)
+  if (state.hasDropship !== false && state.biome !== 'base_s94') {
     const ds = gridToIso(0.8, MAP_SIZE - 2.5);
     if (falcaoSpriteImg && falcaoSpriteImg.complete && falcaoSpriteImg.naturalWidth > 0) {
       ctx.drawImage(falcaoSpriteImg, Math.round(ds.x - 125), Math.round(ds.y - 118), 250, 186);
@@ -813,10 +814,12 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
     const ex = endPos.x;
     const ey = endPos.y + TILE_H / 2 - 12;
 
-    if (actionMode === 'grenade') {
+    if (actionMode === 'grenade' || actionMode === 'flare') {
+      const maxR = actionMode === 'grenade' ? GRENADE_SPEC.maxRange : FLARE_SPEC.maxRange;
       const dist = Math.hypot(hoveredTile.x - selectedUnit.x, hoveredTile.y - selectedUnit.y);
-      const inRange = dist <= GRENADE_SPEC.maxRange;
-      ctx.strokeStyle = inRange ? 'rgba(255, 178, 64, 0.92)' : 'rgba(255, 65, 65, 0.75)';
+      const blocked = Boolean(hitPreview?.throwBlocked);
+      const ok = !blocked && dist <= maxR;
+      ctx.strokeStyle = ok ? 'rgba(255, 178, 64, 0.92)' : 'rgba(255, 65, 65, 0.78)';
       ctx.lineWidth = 2;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
@@ -825,15 +828,23 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
       ctx.stroke();
       ctx.setLineDash([]);
 
+      const label = blocked
+        ? hitPreview.label || 'TETO BLOQUEIA'
+        : ok
+        ? actionMode === 'grenade'
+          ? 'GRANADA 25TU'
+          : 'FLARE 15TU'
+        : 'FORA ALCANCE';
       ctx.font = 'bold 11px monospace';
       ctx.textAlign = 'center';
+      const w = Math.max(92, label.length * 7 + 14);
       ctx.fillStyle = 'rgba(6, 10, 16, 0.92)';
-      ctx.fillRect(ex - 45, ey - 30, 90, 19);
-      ctx.strokeStyle = inRange ? '#ffa940' : '#ff4d4f';
+      ctx.fillRect(ex - w / 2, ey - 30, w, 19);
+      ctx.strokeStyle = ok ? '#ffa940' : '#ff4d4f';
       ctx.lineWidth = 1;
-      ctx.strokeRect(ex - 45, ey - 30, 90, 19);
-      ctx.fillStyle = inRange ? '#ffd43b' : '#ff6b6b';
-      ctx.fillText(inRange ? 'GRANADA 25TU' : 'FORA ALCANCE', ex, ey - 17);
+      ctx.strokeRect(ex - w / 2, ey - 30, w, 19);
+      ctx.fillStyle = ok ? '#ffd43b' : '#ff6b6b';
+      ctx.fillText(label, ex, ey - 17);
     } else if (actionMode === 'medikit') {
       const dist = Math.hypot(hoveredTile.x - selectedUnit.x, hoveredTile.y - selectedUnit.y);
       const inRange = dist <= 1.5;
@@ -868,6 +879,83 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
       ctx.strokeRect(ex - w / 2, ey - 34, w, 20);
       ctx.fillStyle = hitPreview.blocked ? '#ff6b6b' : '#ffe042';
       ctx.fillText(label, ex, ey - 20);
+    }
+  }
+
+  // PASS 4B: UFO Saucer Roof / Dome with automatic Cutaway (2D Classic parity with 2.5D!)
+  if (state.ufo && state.biome !== 'bunker_1962' && state.biome !== 'base_s94') {
+    const { cx, cy, r, ufoClass } = state.ufo;
+    let ufoExplored = false;
+    let revealInterior = Boolean(uiState?.hideRoof);
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        const t = grid[cy + dy]?.[cx + dx];
+        if (!t) continue;
+        if (t.explored) ufoExplored = true;
+        if (
+          !revealInterior &&
+          Math.abs(dx) < r &&
+          Math.abs(dy) < r &&
+          t.roof &&
+          t.visible &&
+          t.object !== OBJECT.UFO_WALL &&
+          t.object !== OBJECT.UFO_DOOR_CLOSED
+        ) {
+          revealInterior = true;
+        }
+      }
+    }
+    if (!revealInterior) {
+      for (const u of units) {
+        if (u.team === 'xcom' && u.alive && grid[u.y]?.[u.x]?.roof) {
+          revealInterior = true;
+          break;
+        }
+      }
+    }
+    if (ufoExplored && !revealInterior) {
+      const center = gridToIso(cx, cy);
+      const rx = (r + 0.55) * (TILE_W * 0.5);
+      const ry = (r + 0.55) * (TILE_H * 0.5);
+      const domeY = center.y - 26;
+      const accent =
+        ufoClass === 'large' ? '#c084fc' : ufoClass === 'medium' ? '#39ff9e' : '#38e8ff';
+      ctx.save();
+      ctx.globalAlpha = 0.9;
+      // Outer metallic saucer rim
+      const grad = ctx.createRadialGradient(center.x, domeY - 8, 6, center.x, domeY, rx);
+      grad.addColorStop(0, '#6a82a6');
+      grad.addColorStop(0.45, '#3b4a66');
+      grad.addColorStop(0.82, '#253147');
+      grad.addColorStop(1, '#182130');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(center.x, domeY, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // Inner raised command cupola
+      ctx.fillStyle = '#4f6587';
+      ctx.beginPath();
+      ctx.ellipse(center.x, domeY - 12, rx * 0.48, ry * 0.48, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // 8 navigation lights
+      const pulse = 0.55 + Math.sin(time * 0.0045) * 0.45;
+      ctx.fillStyle = accent;
+      ctx.globalAlpha = 0.55 + 0.45 * pulse;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(center.x + Math.cos(a) * rx * 0.84, domeY + Math.sin(a) * ry * 0.84, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
   }
 

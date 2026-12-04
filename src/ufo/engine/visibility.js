@@ -226,3 +226,55 @@ export function getTileCoverInfo(grid, x, y) {
 
   return { bestCover, dirs };
 }
+
+// Ballistic arc & roof check for grenades and flares:
+// - Throwing across a sealed roof (outside -> inside, inside -> outside, or inside -> inside)
+//   requires a clear low-angle line of sight (e.g. through an open UFO door or hull breach).
+// - Throwing over a sealed UFO structure from outside to the far side is also blocked by the dome.
+export function canThrowTo(grid, fromX, fromY, toX, toY, maxRange) {
+  if (!inBounds(fromX, fromY) || !inBounds(toX, toY)) {
+    return { ok: false, reason: 'OUT_OF_BOUNDS', label: 'FORA DO MAPA' };
+  }
+  const dist = Math.hypot(toX - fromX, toY - fromY);
+  if (dist > maxRange) {
+    return { ok: false, reason: 'OUT_OF_RANGE', label: 'FORA DE ALCANCE' };
+  }
+  if (dist < 0.01) {
+    return { ok: true };
+  }
+
+  const startTile = grid[fromY][fromX];
+  const endTile = grid[toY][toX];
+  const involvesRoof = Boolean(startTile.roof || endTile.roof);
+
+  if (involvesRoof) {
+    const clearLowArc = hasLineOfSight(grid, fromX, fromY, toX, toY, maxRange + 0.5);
+    if (!clearLowArc) {
+      return {
+        ok: false,
+        reason: 'BLOCKED_BY_ROOF',
+        label: endTile.roof && !startTile.roof ? 'TETO DO OVNI BLOQUEIA' : 'TETO BLOQUEIA ARREMESSO',
+      };
+    }
+    return { ok: true };
+  }
+
+  // Both start and target are outdoors: prevent lobbing over a tall sealed UFO hull/dome
+  const steps = Math.ceil(dist * 3);
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const cx = Math.floor(fromX + 0.5 + (toX - fromX) * t);
+    const cy = Math.floor(fromY + 0.5 + (toY - fromY) * t);
+    if ((cx === fromX && cy === fromY) || (cx === toX && cy === toY)) continue;
+    if (!inBounds(cx, cy)) continue;
+    if (grid[cy][cx].roof) {
+      return {
+        ok: false,
+        reason: 'BLOCKED_BY_ROOF',
+        label: 'CASCO/TETO BLOQUEIA',
+      };
+    }
+  }
+
+  return { ok: true };
+}

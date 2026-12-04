@@ -106,6 +106,11 @@ export class HD2DRenderer {
     this.monolithRing = null;
     this.dropshipBeacons = [];
     this.dropshipThrusters = [];
+    this.ufoRoofGroup = null;
+    this.ufoRoofMats = [];
+    this.ufoRoofNavLights = [];
+    this.ufoRoofOpacity = 0.94;
+    this.hideRoof = false;
     this.activeBiome = null;
 
     this.setupLights();
@@ -622,21 +627,54 @@ export class HD2DRenderer {
       obj = grp;
     } else if (objType === OBJECT.UFO_WALL) {
       const grp = new THREE.Group();
-      const hull = new THREE.Mesh(new THREE.BoxGeometry(0.98, 1.56, 0.98), mat);
-      hull.position.y = 0.78;
+      // Tapered octagonal alien alloy hull segment (replaces blocky cube walls!)
+      const skirt = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.66, 0.72, 0.28, 8),
+        new THREE.MeshStandardMaterial({
+          color: visible ? 0x2a364d : 0x131924,
+          roughness: 0.42,
+          metalness: 0.72,
+        })
+      );
+      skirt.rotation.y = Math.PI / 8;
+      skirt.position.y = 0.14;
+      skirt.castShadow = true;
+      skirt.receiveShadow = true;
+      grp.add(skirt);
+
+      const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.67, 1.28, 8), mat);
+      hull.rotation.y = Math.PI / 8;
+      hull.position.y = 0.9;
       hull.castShadow = true;
       hull.receiveShadow = true;
       grp.add(hull);
-      // Angled top saucer rim plate
-      const rim = new THREE.Mesh(
-        new THREE.BoxGeometry(0.84, 0.18, 0.84),
+
+      // Glowing alien energy seam strip
+      const seam = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.625, 0.635, 0.07, 8),
         new THREE.MeshStandardMaterial({
-          color: visible ? 0x6f7f9e : 0x2b3242,
-          roughness: 0.35,
-          metalness: 0.65,
+          color: visible ? 0x3ef2d0 : 0x16423d,
+          emissive: 0x26d9b8,
+          emissiveIntensity: visible ? 0.95 : 0.18,
+          roughness: 0.25,
+          metalness: 0.4,
         })
       );
-      rim.position.y = 1.64;
+      seam.rotation.y = Math.PI / 8;
+      seam.position.y = 1.02;
+      grp.add(seam);
+
+      // Beveled upper saucer collar plate
+      const rim = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.48, 0.62, 0.2, 8),
+        new THREE.MeshStandardMaterial({
+          color: visible ? 0x6f85a8 : 0x263042,
+          roughness: 0.3,
+          metalness: 0.78,
+        })
+      );
+      rim.rotation.y = Math.PI / 8;
+      rim.position.y = 1.62;
       rim.castShadow = true;
       grp.add(rim);
       obj = grp;
@@ -996,6 +1034,9 @@ export class HD2DRenderer {
       if (biome === 'bunker_1962') {
         this.scene.background.setHex(0x050e0e);
         this.scene.fog.color.setHex(0x061212);
+      } else if (biome === 'base_s94') {
+        this.scene.background.setHex(0x0b0f18);
+        this.scene.fog.color.setHex(0x0d121d);
       } else if (biome === 'dam_industrial') {
         this.scene.background.setHex(0x060f19);
         this.scene.fog.color.setHex(0x071320);
@@ -1006,12 +1047,17 @@ export class HD2DRenderer {
         this.scene.background.setHex(0x070b14);
         this.scene.fog.color.setHex(0x080d18);
       }
+      if (this.dropshipGroup) {
+        this.dropshipGroup.visible = state.hasDropship !== false && biome !== 'base_s94';
+      }
       const ux = state.ufo?.cx ?? 16;
       const uy = state.ufo?.cy ?? 6;
       this.ufoLight.position.set(ux, 1.8, uy);
       const uClass = state.ufo?.ufoClass || 'small';
       this.ufoLight.color.setHex(
-        biome === 'bunker_1962'
+        biome === 'base_s94'
+          ? 0xff4d4f
+          : biome === 'bunker_1962'
           ? 0x39ff9e
           : uClass === 'large'
           ? 0xb366ff
@@ -1033,6 +1079,7 @@ export class HD2DRenderer {
           s.baseZ = uy + (Math.random() - 0.5) * 8;
         }
       }
+      this.rebuildUfoDome(state.ufo, biome);
     }
 
     // 1. Sync Ground Tiles, 3D Objects, Corpses, Smoke
@@ -1108,6 +1155,61 @@ export class HD2DRenderer {
         }
 
         // Smoke & fire plumes are now continuously animated by HD2DVfxSystem!
+      }
+    }
+
+    // 1B. Smooth UFO Dome / Roof Cutaway (reveals interior when a soldier enters, opens door, or sees inside)
+    if (this.ufoRoofGroup) {
+      let revealInterior = Boolean(this.hideRoof || uiState?.hideRoof);
+      if (!revealInterior) {
+        // Check if any alive X-COM soldier is standing under a roof tile
+        for (const u of units) {
+          if (u.team === 'xcom' && u.alive && grid[u.y]?.[u.x]?.roof) {
+            revealInterior = true;
+            break;
+          }
+        }
+      }
+      if (!revealInterior && state.ufo) {
+        // Check if any interior UFO tile (non-wall, roofed) is currently visible via door/breach
+        const { cx, cy, r } = state.ufo;
+        outer: for (let dy = -(r - 1); dy <= r - 1; dy++) {
+          for (let dx = -(r - 1); dx <= r - 1; dx++) {
+            const tx = cx + dx;
+            const ty = cy + dy;
+            const t = grid[ty]?.[tx];
+            if (t && t.roof && t.visible && t.object !== OBJECT.UFO_WALL && t.object !== OBJECT.UFO_DOOR_CLOSED) {
+              revealInterior = true;
+              break outer;
+            }
+          }
+        }
+      }
+      // Also hide dome if no part of the UFO has been explored yet? No — keep dome visible only once explored!
+      let ufoExplored = false;
+      if (state.ufo) {
+        const { cx, cy, r } = state.ufo;
+        expLoop: for (let dy = -r; dy <= r; dy++) {
+          for (let dx = -r; dx <= r; dx++) {
+            if (grid[cy + dy]?.[cx + dx]?.explored) {
+              ufoExplored = true;
+              break expLoop;
+            }
+          }
+        }
+      }
+      const targetOpacity = !ufoExplored ? 0.0 : revealInterior ? 0.0 : 0.94;
+      this.ufoRoofOpacity += (targetOpacity - this.ufoRoofOpacity) * 0.14;
+      const showDome = this.ufoRoofOpacity > 0.03;
+      this.ufoRoofGroup.visible = showDome;
+      if (showDome) {
+        for (const m of this.ufoRoofMats) {
+          m.opacity = this.ufoRoofOpacity;
+        }
+        const pulse = 0.55 + Math.sin(time * 0.0045) * 0.45;
+        for (const nl of this.ufoRoofNavLights) {
+          nl.material.opacity = this.ufoRoofOpacity * (0.45 + 0.55 * pulse);
+        }
       }
     }
 
@@ -1576,15 +1678,25 @@ export class HD2DRenderer {
           let label = '';
           let col = '#ffe042';
           if (actionMode === 'grenade') {
-            const dist = Math.hypot(hoveredTile.x - sel.x, hoveredTile.y - sel.y);
-            const ok = dist <= GRENADE_SPEC.maxRange;
-            label = ok ? 'GRANADA 25TU' : 'FORA ALCANCE';
-            col = ok ? '#ffa940' : '#ff4d4f';
+            if (hitPreview?.throwBlocked) {
+              label = hitPreview.label || 'TETO BLOQUEIA';
+              col = '#ff4d4f';
+            } else {
+              const dist = Math.hypot(hoveredTile.x - sel.x, hoveredTile.y - sel.y);
+              const ok = dist <= GRENADE_SPEC.maxRange;
+              label = ok ? 'GRANADA 25TU' : 'FORA ALCANCE';
+              col = ok ? '#ffa940' : '#ff4d4f';
+            }
           } else if (actionMode === 'flare') {
-            const dist = Math.hypot(hoveredTile.x - sel.x, hoveredTile.y - sel.y);
-            const ok = dist <= FLARE_SPEC.maxRange;
-            label = ok ? 'FLARE 15TU' : 'FORA ALCANCE';
-            col = ok ? '#ff7b54' : '#ff4d4f';
+            if (hitPreview?.throwBlocked) {
+              label = hitPreview.label || 'TETO BLOQUEIA';
+              col = '#ff4d4f';
+            } else {
+              const dist = Math.hypot(hoveredTile.x - sel.x, hoveredTile.y - sel.y);
+              const ok = dist <= FLARE_SPEC.maxRange;
+              label = ok ? 'FLARE 15TU' : 'FORA ALCANCE';
+              col = ok ? '#ff7b54' : '#ff4d4f';
+            }
           } else if (actionMode === 'medikit') {
             const ok = Math.hypot(hoveredTile.x - sel.x, hoveredTile.y - sel.y) <= 1.5;
             label = ok ? 'CURAR +28HP' : 'APROXIME-SE';
@@ -1630,7 +1742,128 @@ export class HD2DRenderer {
     }
   }
 
+  rebuildUfoDome(ufo, biome) {
+    if (this.ufoRoofGroup) {
+      this.scene.remove(this.ufoRoofGroup);
+      this.ufoRoofGroup.traverse((child) => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) child.material.dispose();
+      });
+      this.ufoRoofGroup = null;
+      this.ufoRoofMats = [];
+      this.ufoRoofNavLights = [];
+    }
+    if (!ufo || biome === 'bunker_1962' || biome === 'base_s94') return;
+
+    const { cx, cy, r, ufoClass, missionKind } = ufo;
+    const grp = new THREE.Group();
+    grp.position.set(cx, 0, cy);
+
+    const accentHex =
+      ufoClass === 'large' ? 0xc084fc : ufoClass === 'medium' ? 0x39ff9e : 0x38e8ff;
+
+    const rimMat = new THREE.MeshStandardMaterial({
+      color: 0x4b5c78,
+      roughness: 0.34,
+      metalness: 0.78,
+      transparent: true,
+      opacity: 0.94,
+    });
+    const domeMat = new THREE.MeshStandardMaterial({
+      color: 0x334159,
+      roughness: 0.3,
+      metalness: 0.82,
+      transparent: true,
+      opacity: 0.94,
+    });
+    const capMat = new THREE.MeshStandardMaterial({
+      color: 0x5c7296,
+      emissive: accentHex,
+      emissiveIntensity: 0.25,
+      roughness: 0.24,
+      metalness: 0.85,
+      transparent: true,
+      opacity: 0.94,
+    });
+    const glowRingMat = new THREE.MeshBasicMaterial({
+      color: accentHex,
+      transparent: true,
+      opacity: 0.88,
+    });
+    this.ufoRoofMats = [rimMat, domeMat, capMat, glowRingMat];
+
+    // 1. Sleek beveled saucer skirt overlapping the octagonal perimeter walls
+    const skirt = new THREE.Mesh(
+      new THREE.CylinderGeometry(r + 0.28, r + 0.72, 0.42, 8),
+      rimMat
+    );
+    skirt.rotation.y = Math.PI / 8;
+    skirt.position.y = 1.66;
+    skirt.castShadow = true;
+    skirt.receiveShadow = true;
+    grp.add(skirt);
+
+    // 2. Main upper flying-saucer deck
+    const deck = new THREE.Mesh(
+      new THREE.CylinderGeometry(r * 0.56, r + 0.22, 0.58, 16),
+      domeMat
+    );
+    deck.position.y = 2.12;
+    deck.castShadow = true;
+    grp.add(deck);
+
+    // 3. Command cupola cap
+    const cap = new THREE.Mesh(
+      new THREE.CylinderGeometry(r * 0.22, r * 0.52, 0.3, 16),
+      capMat
+    );
+    cap.position.y = 2.54;
+    grp.add(cap);
+
+    // 4. Glowing energy ring around cupola
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(r * 0.54, 0.045, 8, 28),
+      glowRingMat
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 2.41;
+    grp.add(ring);
+
+    // 5. 8 Perimeter navigation beacons
+    const navLights = [];
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      const lm = new THREE.MeshBasicMaterial({
+        color: accentHex,
+        transparent: true,
+        opacity: 0.9,
+      });
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), lm);
+      bulb.position.set(Math.cos(ang) * (r + 0.48), 1.68, Math.sin(ang) * (r + 0.48));
+      grp.add(bulb);
+      navLights.push(bulb);
+    }
+    this.ufoRoofNavLights = navLights;
+
+    if (missionKind === 'crash_site') {
+      grp.rotation.z = 0.032;
+      grp.rotation.x = -0.024;
+    }
+
+    this.scene.add(grp);
+    this.ufoRoofGroup = grp;
+    this.ufoRoofOpacity = 0.94;
+  }
+
   dispose() {
+    if (this.ufoRoofGroup) {
+      this.scene.remove(this.ufoRoofGroup);
+      this.ufoRoofGroup.traverse((child) => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) child.material.dispose();
+      });
+      this.ufoRoofGroup = null;
+    }
     this.vfx?.dispose();
     this.pathDotGeo?.dispose();
     Object.values(this.pathDotMats || {}).forEach((m) => m.dispose());

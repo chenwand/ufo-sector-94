@@ -12,6 +12,7 @@ import { generateCrashSiteMission } from './engine/mapGenerator';
 import {
   recomputeVisibility,
   computeHitChance,
+  canThrowTo,
   getDirection,
   inBounds,
 } from './engine/visibility';
@@ -22,6 +23,13 @@ import {
   findReactionShooter,
   processEnvironmentTick,
 } from './engine/combat';
+import {
+  applySquadMoraleEvent,
+  evaluateTurnStartPanic,
+  resolvePsiAttack,
+  isOnDropshipRamp,
+  adjustMorale,
+} from './engine/morale';
 import { planAlienAction } from './engine/ai';
 import {
   renderBattlescape,
@@ -39,12 +47,13 @@ import './UfoGame.css';
 
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
-const BIOME_CYCLE = ['farm_night', 'blackout_town', 'dam_industrial', 'bunker_1962'];
+const BIOME_CYCLE = ['farm_night', 'blackout_town', 'dam_industrial', 'base_s94', 'bunker_1962'];
 const BIOME_LABELS = {
   farm_night: 'QUEDA DE OVNI — FAZENDA NOTURNA',
   blackout_town: 'OPERAÇÃO NOTURNA — VILA EM BLACKOUT',
-  dam_industrial: 'OPERAÇÃO HIDRELÉTRICA — REPRESA NORTE',
-  bunker_1962: 'ASSALTO SUBTERRÂNEO — BUNKER 1962',
+  dam_industrial: 'ASSALTO TÁTICO — REPRESA NORTE',
+  base_s94: '🚨 DEFESA DA BASE S-94 — INVASÃO NO HANGAR',
+  bunker_1962: 'ASSALTO À BASE ALIENÍGENA — BUNKER 1962',
 };
 
 function getReservedTuValue(unit) {
@@ -57,6 +66,7 @@ function beginTeamTurn(gameState, team) {
   for (const u of gameState.units) {
     if (u.team === team && u.alive) {
       u.tu = u.maxTu;
+      if (team === 'alien') u.psiUsedThisTurn = false;
     }
   }
 }
@@ -126,6 +136,9 @@ export default function UfoGame({
   );
   const [touchConfirm, setTouchConfirm] = useState(null); // { x, y, label } for iPhone 2-tap confirm bar
   const [viewMode, setViewModeState] = useState('hd2d'); // 'hd2d' | '2d'
+  const [hideRoof, setHideRoof] = useState(false);
+  const hideRoofRef = useRef(false);
+  const [dropshipPanic, setDropshipPanic] = useState(null); // { unitId, unitName, turnsLeft }
   const [crtEnabled, setCrtEnabled] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [skirmishBiomeIdx, setSkirmishBiomeIdx] = useState(0);
@@ -146,6 +159,15 @@ export default function UfoGame({
     setViewModeState((prev) => {
       const next = prev === 'hd2d' ? '2d' : 'hd2d';
       viewModeRef.current = next;
+      return next;
+    });
+    sfx.playUiClick();
+  }, []);
+
+  const toggleRoof = useCallback(() => {
+    setHideRoof((prev) => {
+      const next = !prev;
+      hideRoofRef.current = next;
       return next;
     });
     sfx.playUiClick();
@@ -199,6 +221,7 @@ export default function UfoGame({
     setHud({
       turn: g.turn,
       activeTeam: g.activeTeam,
+      hasDropship: g.hasDropship !== false,
       xcom: xcom.map((u) => ({ ...u })),
       selected: sel ? { ...sel } : null,
       visibleAliens: visibleAliens.map((a) => ({
@@ -277,6 +300,7 @@ export default function UfoGame({
       setSelectedIdState(selectedIdRef.current);
       setActionMode('move');
       setAlienBanner('');
+      setDropshipPanic(null);
       setLogs([
         {
           id: 'init_1',
@@ -313,6 +337,7 @@ export default function UfoGame({
     if (aliveAliens === 0) {
       setPhase('victory');
       setAlienBanner('');
+      setDropshipPanic(null);
       sfx.playVictory();
       pushLog('MISSÃO CUMPRIDA! Todos os alienígenas neutralizados.', 'victory');
       syncHud();
@@ -321,6 +346,7 @@ export default function UfoGame({
     if (aliveXcom === 0) {
       setPhase('defeat');
       setAlienBanner('');
+      setDropshipPanic(null);
       sfx.playDefeat();
       pushLog('DERROTA! Todo o esquadrão X-COM foi perdido.', 'danger');
       syncHud();
@@ -373,12 +399,20 @@ export default function UfoGame({
         for (const au of res.affectedUnits) {
           fxRef.current.hitFlashes.set(au.unit.id, performance.now());
           addPopup(au.unit.x, au.unit.y, `-${au.damage} HP`, au.unit.team === 'alien' ? '#ffe066' : '#ff4d4f');
-          if (au.killed) {
+            if (au.killed) {
             fxRef.current.deathAnims.set(au.unit.id, { start: performance.now() });
-            if (au.unit.team === 'alien') sfx.playAlienDeath();
-            else sfx.playSoldierHurt();
+            if (au.unit.team === 'alien') {
+              sfx.playAlienDeath();
+              applySquadMoraleEvent(g.units, 'alien_killed', au.unit);
+            } else {
+              sfx.playSoldierHurt();
+              applySquadMoraleEvent(g.units, 'ally_killed', au.unit);
+            }
             pushLog(`${cur.label} eliminou ${au.unit.name}!`, au.unit.team === 'alien' ? 'hit' : 'danger');
           } else {
+            if (au.unit.team === 'xcom' && au.damage >= 18) {
+              applySquadMoraleEvent(g.units, 'heavy_wound', au.unit);
+            }
             pushLog(`${cur.label} atingiu ${au.unit.name} (-${au.damage} HP).`, 'hit');
           }
         }
@@ -473,16 +507,24 @@ export default function UfoGame({
             fxRef.current.deathAnims.set(hu.id, { start: performance.now() });
             hd2dRef.current?.triggerShake(0.22);
             fxRef.current.shake2d = Math.max(fxRef.current.shake2d || 0, 0.22);
-            if (hu.team === 'alien') sfx.playAlienDeath();
-            else sfx.playSoldierHurt();
+            if (hu.team === 'alien') {
+              sfx.playAlienDeath();
+              applySquadMoraleEvent(g.units, 'alien_killed', hu);
+            } else {
+              sfx.playSoldierHurt();
+              applySquadMoraleEvent(g.units, 'ally_killed', hu);
+              pushLog(`⚠ Moral do esquadrão abalada pela perda de ${hu.name}!`, 'danger');
+            }
             addPopup(hu.x, hu.y, `-${shotRes.damage} ELIMINADO!`, hu.team === 'alien' ? '#69db7c' : '#ff4d4f');
             pushLog(
               `${shooter.name} eliminou ${hu.name} (${shotRes.damage} dano)${shotRes.strayHit ? ' [bala perdida!]' : ''}!`,
               hu.team === 'alien' ? 'hit' : 'danger'
             );
           } else {
-            if (hu.team === 'xcom') sfx.playSoldierHurt();
-            else sfx.playHit();
+            if (hu.team === 'xcom') {
+              sfx.playSoldierHurt();
+              if (shotRes.damage >= 18) applySquadMoraleEvent(g.units, 'heavy_wound', hu);
+            } else sfx.playHit();
             addPopup(hu.x, hu.y, `-${shotRes.damage}`, hu.team === 'alien' ? '#ffe066' : '#ff6b6b');
             pushLog(`${shooter.name} acertou ${hu.name} (-${shotRes.damage} HP).`, hu.team === 'alien' ? 'hit' : 'danger');
           }
@@ -587,6 +629,12 @@ export default function UfoGame({
             sfx.playAlienSpotted();
             addPopup(newlySpotted.x, newlySpotted.y, 'ALIEN AVISTADO!', '#ff4d4f');
             pushLog(`👁️ ${unit.name} avistou ${newlySpotted.name}! Movimento interrompido.`, 'reaction');
+            if (newlySpotted.species === 'chryssalid' && !g.chryssalidSpotted) {
+              g.chryssalidSpotted = true;
+              applySquadMoraleEvent(g.units, 'chryssalid_spotted');
+              addPopup(unit.x, unit.y, '🩸 TERROR! -MORAL', '#ff4d6d');
+              pushLog('🩸 TERROR! Predador Carmesim avistado — a moral do esquadrão caiu!', 'danger');
+            }
             // Still allow enemy reaction check before stopping!
             const reactor = findReactionShooter(g.grid, g.units, unit);
             if (reactor) {
@@ -607,6 +655,46 @@ export default function UfoGame({
       }
     },
     [addPopup, centerCameraOn, checkMissionEnd, executeWeaponFire, pushLog, syncHud]
+  );
+
+  // Evacuate mission via Falcão-1 (manual abort OR panicked soldier taking off with the dropship!)
+  const executeDropshipEvacuation = useCallback(
+    (isPanicFlight = false, pilotName = '') => {
+      const g = gameRef.current;
+      if (!g || !g.hasDropship) return;
+      const xcomAlive = g.units.filter((u) => u.team === 'xcom' && u.alive);
+      let rescued = 0;
+      let mia = 0;
+      for (const u of xcomAlive) {
+        if (isOnDropshipRamp(g.grid, u.x, u.y)) {
+          rescued++;
+        } else {
+          u.alive = false;
+          u.mia = true;
+          mia++;
+          g.stats.soldiersLost++;
+        }
+      }
+      g.dropshipPanic = null;
+      setDropshipPanic(null);
+      setAlienBanner('');
+      setDropshipPanic(null);
+      setPhase('defeat');
+      sfx.playDefeat();
+      if (isPanicFlight) {
+        pushLog(
+          `🚁 FUGA EM PÂNICO! ${pilotName} decolou com o Falcão-1! (${rescued} evacuado(s), ${mia} deixado(s) para trás como MIA!)`,
+          'danger'
+        );
+      } else {
+        pushLog(
+          `🚁 EVACUAÇÃO DO FALCÃO-1! ${rescued} soldado(s) extraído(s) com vida${mia > 0 ? `, ${mia} MIA` : ''}.`,
+          'system'
+        );
+      }
+      syncHud();
+    },
+    [pushLog, syncHud]
   );
 
   // Run full Alien Turn
@@ -632,7 +720,41 @@ export default function UfoGame({
         const plan = planAlienAction(g.grid, g.units, alien);
         if (!plan) break;
 
-        if (plan.type === 'move') {
+        if (plan.type === 'psi_panic') {
+          const target = g.units.find((u) => u.id === plan.targetId && u.alive);
+          if (target) {
+            alien.psiUsedThisTurn = true;
+            alien.tu = Math.max(0, alien.tu - 18);
+            setAlienBanner('🟣 ATAQUE PSIÔNICO DETECTADO!');
+            centerCameraOn(target.x, target.y);
+            sfx.playAlienSpotted();
+            fxRef.current.projectiles.push({
+              from: { x: alien.x, y: alien.y },
+              to: { x: target.x, y: target.y },
+              type: 'plasma',
+              color: '#c084fc',
+              start: performance.now(),
+              duration: 420,
+              progress: 0,
+            });
+            await sleep(430);
+            const psi = resolvePsiAttack(alien, target);
+            if (psi.hit) {
+              hd2dRef.current?.triggerShake(0.24);
+              fxRef.current.shake2d = Math.max(fxRef.current.shake2d || 0, 0.24);
+              addPopup(target.x, target.y, `🟣 PSI! -${psi.moraleLoss} MORAL`, '#d0bfff');
+              pushLog(
+                `🟣 ${alien.name} lançou Ataque Psiônico contra ${target.name} (-${psi.moraleLoss} Moral${psi.shaken ? ' · ABALADO!' : ''})!`,
+                'danger'
+              );
+            } else {
+              addPopup(target.x, target.y, '🛡 MENTE RESISTIU!', '#69db7c');
+              pushLog(`🛡 ${target.name} resistiu ao ataque psiônico de ${alien.name}!`, 'info');
+            }
+            syncHud();
+            await sleep(260);
+          }
+        } else if (plan.type === 'move') {
           await moveUnitAlongPath(alien, plan.path, false);
         } else if (plan.type === 'shoot') {
           const isVisible = g.grid[alien.y]?.[alien.x]?.visible;
@@ -678,13 +800,85 @@ export default function UfoGame({
     }
 
     recomputeVisibility(g.grid, g.units);
+
+    // Check if a panicked soldier already ignited Falcão-1 last turn -> FORCED TAKEOFF!
+    if (g.hasDropship && g.dropshipPanic) {
+      const pilot = g.units.find((u) => u.id === g.dropshipPanic.unitId && u.alive);
+      if (pilot && isOnDropshipRamp(g.grid, pilot.x, pilot.y)) {
+        g.dropshipPanic.turnsLeft -= 1;
+        if (g.dropshipPanic.turnsLeft <= 0) {
+          busyRef.current = false;
+          executeDropshipEvacuation(true, pilot.name);
+          return;
+        }
+        setDropshipPanic({ ...g.dropshipPanic });
+      } else {
+        g.dropshipPanic = null;
+        setDropshipPanic(null);
+      }
+    }
+
+    // Classic 1994 Turn-Start Morale & Panic Checks!
+    const panicEvents = evaluateTurnStartPanic(g.grid, g.units, g.hasDropship);
+    for (const ev of panicEvents) {
+      if (!ev.unit.alive) continue;
+      centerCameraOn(ev.unit.x, ev.unit.y);
+      if (ev.type === 'freeze') {
+        addPopup(ev.unit.x, ev.unit.y, '😱 PÂNICO: CONGELADO!', '#ff8787');
+        pushLog(`😱 ${ev.unit.name} entrou em pânico e congelou (TU reduzido)!`, 'danger');
+        await sleep(320);
+      } else if (ev.type === 'berserk' && ev.target?.alive) {
+        addPopup(ev.unit.x, ev.unit.y, '💢 PÂNICO: BERSERK!', '#ff4d4f');
+        pushLog(`💢 ${ev.unit.name} entrou em BERSERK e abriu fogo descontrolado!`, 'danger');
+        await executeWeaponFire(ev.unit, ev.target.x, ev.target.y, 'snap', false);
+        if (checkMissionEnd()) {
+          busyRef.current = false;
+          return;
+        }
+      } else if (ev.type === 'flee') {
+        addPopup(ev.unit.x, ev.unit.y, '🏃 PÂNICO: FUGINDO!', '#ffa940');
+        pushLog(`🏃 ${ev.unit.name} entrou em pânico e fugiu em direção ao Falcão-1!`, 'danger');
+        if (ev.path?.length) {
+          await moveUnitAlongPath(ev.unit, ev.path, true);
+        }
+        if (ev.unit.alive && g.hasDropship && isOnDropshipRamp(g.grid, ev.unit.x, ev.unit.y)) {
+          g.dropshipPanic = { unitId: ev.unit.id, unitName: ev.unit.name, turnsLeft: 1 };
+          setDropshipPanic({ ...g.dropshipPanic });
+          addPopup(ev.unit.x, ev.unit.y, '🚨 LIGANDO FALCÃO-1!', '#ff4d4f');
+          pushLog(
+            `🚨 ALERTA! ${ev.unit.name} subiu no Falcão-1 em pânico e ligou as turbinas! Corte a ignição ou embarque em 1 turno!`,
+            'danger'
+          );
+        }
+      } else if (ev.type === 'dropship_ignition' && g.hasDropship) {
+        g.dropshipPanic = { unitId: ev.unit.id, unitName: ev.unit.name, turnsLeft: 1 };
+        setDropshipPanic({ ...g.dropshipPanic });
+        addPopup(ev.unit.x, ev.unit.y, '🚨 LIGANDO FALCÃO-1!', '#ff4d4f');
+        pushLog(
+          `🚨 ALERTA! ${ev.unit.name} está em pânico na cabine do Falcão-1 e ligou as turbinas! 1 turno para acalmar ou evacuar!`,
+          'danger'
+        );
+        await sleep(360);
+      }
+    }
+
     setAlienBanner('');
     setPhase('player');
     sfx.playTurnChime();
     pushLog(`=== TURNO X-COM ${g.turn} ===`, 'system');
     busyRef.current = false;
     syncHud();
-  }, [addPopup, centerCameraOn, checkMissionEnd, executeWeaponFire, moveUnitAlongPath, pushLog, setActionMode, syncHud]);
+  }, [
+    addPopup,
+    centerCameraOn,
+    checkMissionEnd,
+    executeDropshipEvacuation,
+    executeWeaponFire,
+    moveUnitAlongPath,
+    pushLog,
+    setActionMode,
+    syncHud,
+  ]);
 
   // Soldier quick actions
   const handleToggleKneel = useCallback(() => {
@@ -751,6 +945,52 @@ export default function UfoGame({
     runAlienTurn();
   }, [phase, runAlienTurn]);
 
+  const handleCalmDropshipPanic = useCallback(() => {
+    if (busyRef.current || phase !== 'player') return;
+    const g = gameRef.current;
+    if (!g || !g.dropshipPanic) return;
+    const sel = g.units.find((u) => u.id === selectedIdRef.current && u.alive);
+    const pilot = g.units.find((u) => u.id === g.dropshipPanic.unitId && u.alive);
+    if (!sel || !pilot) return;
+    const dist = Math.hypot(sel.x - pilot.x, sel.y - pilot.y);
+    if (sel.id === pilot.id) {
+      addPopup(sel.x, sel.y, 'USE OUTRO SOLDADO!', '#ffa940');
+      return;
+    }
+    if (dist > 3.2 && !isOnDropshipRamp(g.grid, sel.x, sel.y)) {
+      addPopup(sel.x, sel.y, 'APROXIME-SE DA RAMPA!', '#ffa940');
+      return;
+    }
+    if (sel.tu < 8) {
+      addPopup(sel.x, sel.y, 'PRECISA 8 TU', '#ff6b6b');
+      return;
+    }
+    sel.tu -= 8;
+    adjustMorale(pilot, 28);
+    pilot.panicState = null;
+    g.dropshipPanic = null;
+    setDropshipPanic(null);
+    sfx.playHeal();
+    addPopup(pilot.x, pilot.y, '🔌 IGNIÇÃO CORTADA! +28 MORAL', '#69db7c');
+    pushLog(`🔌 ${sel.name} acalmou ${pilot.name} e cortou as turbinas do Falcão-1!`, 'hit');
+    syncHud();
+  }, [addPopup, phase, pushLog, syncHud]);
+
+  const handleEvacuateDropship = useCallback(() => {
+    if (busyRef.current || phase !== 'player') return;
+    const g = gameRef.current;
+    if (!g || !g.hasDropship) return;
+    const onRamp = g.units.filter(
+      (u) => u.team === 'xcom' && u.alive && isOnDropshipRamp(g.grid, u.x, u.y)
+    );
+    if (onRamp.length === 0) {
+      addPopup(4, MAP_SIZE - 5, 'EMBARQUE NA RAMPA DO FALCÃO-1', '#ffa940');
+      pushLog('Para evacuar, mova pelo menos 1 soldado para a zona amarela do Falcão-1.', 'info');
+      return;
+    }
+    executeDropshipEvacuation(false, '');
+  }, [addPopup, executeDropshipEvacuation, phase, pushLog]);
+
   // Update hover preview (A* path or Hit % reticle)
   const updateHoverPreview = useCallback((tileCoord) => {
     const g = gameRef.current;
@@ -781,6 +1021,13 @@ export default function UfoGame({
           (u.team === 'xcom' || g.grid[u.y][u.x].visible)
       );
       hitPreviewRef.current = computeHitChance(g.grid, sel, tileCoord.x, tileCoord.y, mode, targetUnit);
+    } else if (mode === 'grenade' || mode === 'flare') {
+      previewPathRef.current = null;
+      const maxRange = mode === 'grenade' ? GRENADE_SPEC.maxRange : FLARE_SPEC.maxRange;
+      const check = canThrowTo(g.grid, sel.x, sel.y, tileCoord.x, tileCoord.y, maxRange);
+      hitPreviewRef.current = check.ok
+        ? null
+        : { blocked: true, throwBlocked: true, label: check.label, chance: 0, cover: 0 };
     } else {
       previewPathRef.current = null;
       hitPreviewRef.current = null;
@@ -910,9 +1157,12 @@ export default function UfoGame({
           addPopup(sel.x, sel.y, `PRECISA ${GRENADE_SPEC.tuCost} TU`, '#ff6b6b');
           return;
         }
-        const dist = Math.hypot(tx - sel.x, ty - sel.y);
-        if (dist > GRENADE_SPEC.maxRange) {
-          addPopup(tx, ty, 'FORA DE ALCANCE', '#ff6b6b');
+        const throwCheck = canThrowTo(g.grid, sel.x, sel.y, tx, ty, GRENADE_SPEC.maxRange);
+        if (!throwCheck.ok) {
+          addPopup(tx, ty, throwCheck.label, '#ff6b6b');
+          if (throwCheck.reason === 'BLOCKED_BY_ROOF') {
+            pushLog('Arremesso bloqueado pelo teto fechado! Abra a porta ou use uma brecha no casco.', 'danger');
+          }
           return;
         }
 
@@ -950,9 +1200,12 @@ export default function UfoGame({
           addPopup(sel.x, sel.y, `PRECISA ${FLARE_SPEC.tuCost} TU`, '#ff6b6b');
           return;
         }
-        const dist = Math.hypot(tx - sel.x, ty - sel.y);
-        if (dist > FLARE_SPEC.maxRange) {
-          addPopup(tx, ty, 'FORA DE ALCANCE', '#ff6b6b');
+        const throwCheck = canThrowTo(g.grid, sel.x, sel.y, tx, ty, FLARE_SPEC.maxRange);
+        if (!throwCheck.ok) {
+          addPopup(tx, ty, throwCheck.label, '#ff6b6b');
+          if (throwCheck.reason === 'BLOCKED_BY_ROOF') {
+            pushLog('Sinalizador bloqueado pelo teto fechado! Arremesse por uma porta aberta ou brecha.', 'danger');
+          }
           return;
         }
 
@@ -1181,6 +1434,7 @@ export default function UfoGame({
           previewPath: previewPathRef.current,
           reservedTu: getReservedTuValue(sel),
           hitPreview: hitPreviewRef.current,
+          hideRoof: hideRoofRef.current,
         };
 
         if (viewModeRef.current === 'hd2d' && hd2dRef.current && webglCanvasRef.current) {
@@ -1579,7 +1833,82 @@ export default function UfoGame({
           >
             ◎
           </button>
+          <button
+            title={hideRoof ? 'Mostrar teto do OVNI (Auto)' : 'Ocultar teto do OVNI'}
+            onClick={toggleRoof}
+            style={hideRoof ? { borderColor: '#5cff9d', color: '#5cff9d' } : undefined}
+          >
+            {hideRoof ? '⬜' : '🛸'}
+          </button>
+          {hud?.hasDropship !== false && phase === 'player' && (
+            <button
+              title="Evacuar no Falcão-1 (soldados na rampa escapam)"
+              onClick={handleEvacuateDropship}
+              style={{ borderColor: '#ffa940', color: '#ffd43b' }}
+            >
+              🚁
+            </button>
+          )}
         </div>
+
+        {/* Panicking Soldier in Falcão-1 Emergency Alert */}
+        {dropshipPanic && phase === 'player' && (
+          <div
+            className="reaction-alert-banner alien"
+            style={{
+              top: 66,
+              flexDirection: 'column',
+              gap: 6,
+              padding: '10px 16px',
+              maxWidth: 420,
+              pointerEvents: 'auto',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span className="ra-bolt">🚨</span>
+              <div>
+                <strong>PÂNICO NO FALCÃO-1!</strong>
+                <small style={{ display: 'block' }}>
+                  {dropshipPanic.unitName} ligou as turbinas! Decolagem em {dropshipPanic.turnsLeft} turno.
+                </small>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, width: '100%' }}>
+              <button
+                onClick={handleCalmDropshipPanic}
+                style={{
+                  flex: 1,
+                  padding: '6px 10px',
+                  borderRadius: 6,
+                  border: '1px solid #69db7c',
+                  background: 'rgba(18, 56, 36, 0.92)',
+                  color: '#d3f9d8',
+                  fontWeight: 700,
+                  fontSize: 11,
+                  cursor: 'pointer',
+                }}
+              >
+                🔌 Cortar Ignição (8 TU)
+              </button>
+              <button
+                onClick={handleEvacuateDropship}
+                style={{
+                  flex: 1,
+                  padding: '6px 10px',
+                  borderRadius: 6,
+                  border: '1px solid #ffa940',
+                  background: 'rgba(62, 34, 10, 0.92)',
+                  color: '#ffe8cc',
+                  fontWeight: 700,
+                  fontSize: 11,
+                  cursor: 'pointer',
+                }}
+              >
+                🚁 Evacuar Agora
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Dramatic Reaction Fire Alert Pill */}
         {reactionAlert && (
