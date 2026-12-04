@@ -452,49 +452,63 @@ export default function HQScreen({
                       key={item.id}
                       className={`research-item ${done ? 'done' : active ? 'active' : !unlocked ? 'locked' : ''}`}
                     >
-                      <div className="res-top">
-                        <strong>
-                          {done ? '✅ ' : active ? '🔬 ' : !unlocked ? '🔒 ' : '📄 '}
-                          {item.title}
-                        </strong>
-                        <span className="res-status">
-                          {done ? 'CONCLUÍDO' : `${prog}/${item.cost} CICLOS`}
-                        </span>
-                      </div>
-                      <p>{item.summary}</p>
-                      <div className="res-unlocks">
-                        {item.unlocks.map((u, idx) => (
-                          <span key={idx}>• {u}</span>
-                        ))}
-                      </div>
-                      <div className="res-actions">
-                        {done ? (
-                          <button
-                            className={`retro-btn sm ${unread ? 'end-turn' : ''}`}
-                            onClick={() => {
-                              sfx.playUiClick();
-                              setOpenDossierId(item.id);
-                              onMarkDossierRead(item.id);
-                            }}
-                          >
-                            📂 {unread ? 'LER NOVO DOSSIÊ!' : 'ABRIR DOSSIÊ 1994'}
-                          </button>
-                        ) : unlocked ? (
-                          <button
-                            className={`retro-btn sm ${active ? 'toggled' : ''}`}
-                            disabled={active}
-                            onClick={() => {
-                              sfx.playUiClick();
-                              onSelectResearch(item.id);
-                            }}
-                          >
-                            {active ? 'PESQUISANDO...' : 'INICIAR PESQUISA'}
-                          </button>
-                        ) : (
-                          <span className="locked-hint">
-                            Requer: {item.prereq.map((p) => RESEARCH_ITEMS.find((r) => r.id === p)?.title).join(' + ')}
-                          </span>
+                      <div className="art-card-row">
+                        {ART_MANIFEST.dossiers?.[item.id] && (
+                          <div className={`art-thumb dossier-thumb ${!done && !unlocked ? 'classified' : ''}`}>
+                            <img
+                              src={assetUrl(`ufo-art/dossier_${item.id}.jpg`)}
+                              alt={item.title}
+                              loading="lazy"
+                            />
+                            {!done && !unlocked && <span className="classified-tag">SIGILO</span>}
+                          </div>
                         )}
+                        <div className="art-card-body">
+                          <div className="res-top">
+                            <strong>
+                              {done ? '✅ ' : active ? '🔬 ' : !unlocked ? '🔒 ' : '📄 '}
+                              {item.title}
+                            </strong>
+                            <span className="res-status">
+                              {done ? 'CONCLUÍDO' : `${prog}/${item.cost} CICLOS`}
+                            </span>
+                          </div>
+                          <p>{item.summary}</p>
+                          <div className="res-unlocks">
+                            {item.unlocks.map((u, idx) => (
+                              <span key={idx}>• {u}</span>
+                            ))}
+                          </div>
+                          <div className="res-actions">
+                            {done ? (
+                              <button
+                                className={`retro-btn sm ${unread ? 'end-turn' : ''}`}
+                                onClick={() => {
+                                  sfx.playUiClick();
+                                  setOpenDossierId(item.id);
+                                  onMarkDossierRead(item.id);
+                                }}
+                              >
+                                📂 {unread ? 'LER NOVO DOSSIÊ!' : 'ABRIR DOSSIÊ 1994'}
+                              </button>
+                            ) : unlocked ? (
+                              <button
+                                className={`retro-btn sm ${active ? 'toggled' : ''}`}
+                                disabled={active}
+                                onClick={() => {
+                                  sfx.playUiClick();
+                                  onSelectResearch(item.id);
+                                }}
+                              >
+                                {active ? 'PESQUISANDO...' : 'INICIAR PESQUISA'}
+                              </button>
+                            ) : (
+                              <span className="locked-hint">
+                                Requer: {item.prereq.map((p) => RESEARCH_ITEMS.find((r) => r.id === p)?.title).join(' + ')}
+                              </span>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     </div>
                   );
@@ -520,7 +534,16 @@ export default function HQScreen({
                   );
                 }
                 return (
-                  <article className="dossier-paper">
+                  <article key={doc.id} className="dossier-paper">
+                    {ART_MANIFEST.dossiers?.[doc.id] && (
+                      <div className="dossier-hero-frame">
+                        <img
+                          src={assetUrl(`ufo-art/dossier_${doc.id}.jpg`)}
+                          alt={doc.title}
+                        />
+                        <span className="dossier-stamp-badge">ULTRA-SECRETO</span>
+                      </div>
+                    )}
                     <div className="dossier-stamp">{doc.dossier.code}</div>
                     <div className="dossier-date">{doc.dossier.date}</div>
                     <h3>{doc.title}</h3>
@@ -607,34 +630,47 @@ export default function HQScreen({
 
                   return (
                     <div key={item.id} className={`craft-item ${!resOk ? 'locked' : ''}`}>
-                      <div className="craft-top">
-                        <strong>{item.name}</strong>
-                        <span className="craft-cat">
-                          <Icon name={item.category === 'interceptor' ? 'plane' : 'helmet'} size={12} />{' '}
-                          {item.category === 'interceptor' ? 'HANGAR' : 'ESQUADRÃO'}
-                        </span>
-                      </div>
-                      <p>{item.desc}</p>
-                      <div className="craft-foot">
-                        <span className="craft-cost">
-                          <Icon name="isotope" size={12} /> {item.cost.isotope} • <Icon name="alloy" size={12} /> {item.cost.alloys} • <Icon name="funds" size={12} /> ${item.cost.funds}
-                        </span>
-                        {alreadyInstalled ? (
-                          <span className="installed-tag">✔ INSTALADO</span>
-                        ) : !resOk ? (
-                          <span className="locked-hint">Requer pesquisa no Lab</span>
-                        ) : (
-                          <button
-                            className="retro-btn sm"
-                            disabled={!canAfford}
-                            onClick={() => {
-                              sfx.playReload();
-                              onCraftItem(item.id);
-                            }}
-                          >
-                            FABRICAR
-                          </button>
+                      <div className="art-card-row">
+                        {ART_MANIFEST.craftables?.[item.id] && (
+                          <div className={`art-thumb craft-thumb ${!resOk ? 'classified' : ''}`}>
+                            <img
+                              src={assetUrl(`ufo-art/item_${item.id}.jpg`)}
+                              alt={item.name}
+                              loading="lazy"
+                            />
+                          </div>
                         )}
+                        <div className="art-card-body">
+                          <div className="craft-top">
+                            <strong>{item.name}</strong>
+                            <span className="craft-cat">
+                              <Icon name={item.category === 'interceptor' ? 'plane' : 'helmet'} size={12} />{' '}
+                              {item.category === 'interceptor' ? 'HANGAR' : 'ESQUADRÃO'}
+                            </span>
+                          </div>
+                          <p>{item.desc}</p>
+                          <div className="craft-foot">
+                            <span className="craft-cost">
+                              <Icon name="isotope" size={12} /> {item.cost.isotope} • <Icon name="alloy" size={12} /> {item.cost.alloys} • <Icon name="funds" size={12} /> ${item.cost.funds}
+                            </span>
+                            {alreadyInstalled ? (
+                              <span className="installed-tag">✔ INSTALADO</span>
+                            ) : !resOk ? (
+                              <span className="locked-hint">Requer pesquisa no Lab</span>
+                            ) : (
+                              <button
+                                className="retro-btn sm"
+                                disabled={!canAfford}
+                                onClick={() => {
+                                  sfx.playReload();
+                                  onCraftItem(item.id);
+                                }}
+                              >
+                                FABRICAR
+                              </button>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     </div>
                   );

@@ -105,6 +105,7 @@ export default function UfoGame({
     popups: [],
     recoils: new Map(),
     hitFlashes: new Map(),
+    deathAnims: new Map(),
   });
 
   // React HUD snapshot state
@@ -113,6 +114,7 @@ export default function UfoGame({
   const [selectedId, setSelectedIdState] = useState('sol_1');
   const [phase, setPhase] = useState('briefing'); // 'briefing' | 'player' | 'alien' | 'victory' | 'defeat'
   const [alienBanner, setAlienBanner] = useState('');
+  const [reactionAlert, setReactionAlert] = useState(null); // { shooterName, team }
   const [logs, setLogs] = useState([]);
   const [localMuted, setLocalMuted] = useState(false);
   const [localMusicEnabled, setLocalMusicEnabled] = useState(true);
@@ -263,6 +265,7 @@ export default function UfoGame({
         popups: [],
         recoils: new Map(),
         hitFlashes: new Map(),
+        deathAnims: new Map(),
       };
       busyRef.current = false;
 
@@ -367,6 +370,7 @@ export default function UfoGame({
           fxRef.current.hitFlashes.set(au.unit.id, performance.now());
           addPopup(au.unit.x, au.unit.y, `-${au.damage} HP`, au.unit.team === 'alien' ? '#ffe066' : '#ff4d4f');
           if (au.killed) {
+            fxRef.current.deathAnims.set(au.unit.id, { start: performance.now() });
             if (au.unit.team === 'alien') sfx.playAlienDeath();
             else sfx.playSoldierHurt();
             pushLog(`${cur.label} eliminou ${au.unit.name}!`, au.unit.team === 'alien' ? 'hit' : 'danger');
@@ -412,10 +416,15 @@ export default function UfoGame({
       if (isReaction) {
         g.stats.reactionShots++;
         sfx.playReactionAlert();
+        setReactionAlert({ shooterName: shooter.name, team: shooter.team });
         addPopup(shooter.x, shooter.y, 'TIRO DE REAÇÃO!', '#ffd43b');
         pushLog(`⚡ TIRO DE REAÇÃO de ${shooter.name}!`, 'reaction');
-        centerCameraOn(shooter.x, shooter.y);
-        await sleep(280);
+        if (viewModeRef.current === 'hd2d' && hd2dRef.current) {
+          hd2dRef.current.smoothCenterOn(shooter.x, shooter.y);
+        } else {
+          centerCameraOn(shooter.x, shooter.y);
+        }
+        await sleep(320);
       }
 
       const numShots = weapon.infiniteAmmo ? mode.shots : Math.min(mode.shots, shooter.ammo);
@@ -427,6 +436,15 @@ export default function UfoGame({
         const shotRes = resolveSingleShot(g.grid, g.units, shooter, targetX, targetY, modeKey, g.stats);
         playWeaponSound(weapon.sound);
         fxRef.current.recoils.set(shooter.id, performance.now());
+        hd2dRef.current?.triggerMuzzleFlash(
+          shooter.x,
+          shooter.y,
+          weapon.projectileColor || '#ffd466',
+          weapon.projectileType === 'plasma' ? 12 : weapon.projectileType === 'laser' ? 10 : 9
+        );
+        hd2dRef.current?.triggerShake(
+          weapon.projectileType === 'plasma' || weapon.id === 'heavy_cannon' ? 0.14 : 0.05
+        );
 
         const duration = weapon.projectileType === 'laser' ? 160 : 210;
         fxRef.current.projectiles.push({
@@ -446,6 +464,8 @@ export default function UfoGame({
           fxRef.current.hitFlashes.set(hu.id, performance.now());
           hd2dRef.current?.spawnImpact(hu.x, hu.y, hu.team === 'alien' ? 'alien' : 'xcom');
           if (shotRes.killed) {
+            fxRef.current.deathAnims.set(hu.id, { start: performance.now() });
+            hd2dRef.current?.triggerShake(0.22);
             if (hu.team === 'alien') sfx.playAlienDeath();
             else sfx.playSoldierHurt();
             addPopup(hu.x, hu.y, `-${shotRes.damage} ELIMINADO!`, hu.team === 'alien' ? '#69db7c' : '#ff4d4f');
@@ -481,8 +501,14 @@ export default function UfoGame({
 
         recomputeVisibility(g.grid, g.units);
         syncHud();
-        if (checkMissionEnd()) return;
+        if (checkMissionEnd()) {
+          if (isReaction) setReactionAlert(null);
+          return;
+        }
         if (s < numShots - 1) await sleep(95);
+      }
+      if (isReaction) {
+        setTimeout(() => setReactionAlert(null), 420);
       }
     },
     [addPopup, centerCameraOn, checkMissionEnd, pushLog, syncHud, triggerExplosion]
@@ -1524,6 +1550,17 @@ export default function UfoGame({
           </button>
         </div>
 
+        {/* Dramatic Reaction Fire Alert Pill */}
+        {reactionAlert && (
+          <div className={`reaction-alert-banner ${reactionAlert.team}`}>
+            <span className="ra-bolt">⚡</span>
+            <div>
+              <strong>TIRO DE REAÇÃO</strong>
+              <small>{reactionAlert.shooterName}</small>
+            </div>
+          </div>
+        )}
+
         {/* Active Aim Mode Indicator */}
         {phase === 'player' && actionMode !== 'move' && (
           <div className="aim-banner">
@@ -1600,6 +1637,15 @@ export default function UfoGame({
             sfx.startAmbience();
             if (musicEnabled) music.start();
             setPhase('player');
+            // Cinematic Falcão-1 landing zone pan -> squad leader!
+            const g = gameRef.current;
+            const leader = g?.units?.find((u) => u.team === 'xcom' && u.alive);
+            if (viewModeRef.current === 'hd2d' && hd2dRef.current && leader) {
+              hd2dRef.current.centerOn(1.2, 19.2);
+              setTimeout(() => {
+                hd2dRef.current?.smoothCenterOn(leader.x, leader.y);
+              }, 260);
+            }
           }}
           onNewMission={() => initNewMission(true)}
           campaignMission={campaignMission}

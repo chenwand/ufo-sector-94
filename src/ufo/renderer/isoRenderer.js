@@ -524,15 +524,31 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
         }
       }
 
-      // Stationary units standing on (x, y)
+      // Stationary units (and dying units playing their 440ms tip-over fall animation)
       for (const u of units) {
-        if (!u.alive || animUnitPos.has(u.id)) continue;
+        const deathAnim = fxState?.deathAnims?.get(u.id);
+        const isDying = Boolean(!u.alive && deathAnim && time - deathAnim.start < 440);
+        if ((!u.alive && !isDying) || animUnitPos.has(u.id)) continue;
         if (u.x !== x || u.y !== y) continue;
         if (u.team === 'alien' && !tile.visible) continue;
 
         const rStart = fxState?.recoils?.get(u.id);
         const shooting = Boolean(rStart && time - rStart < 210);
-        if (u.team === 'xcom') {
+        if (isDying) {
+          const dp = Math.min(1, (time - deathAnim.start) / 440);
+          const eased = 1 - Math.pow(1 - dp, 2);
+          ctx.save();
+          ctx.globalAlpha = 1 - dp * 0.85;
+          ctx.translate(pos.x, pos.y + TILE_H / 2);
+          ctx.rotate(eased * Math.PI * 0.48);
+          ctx.translate(-pos.x, -(pos.y + TILE_H / 2));
+          if (u.team === 'xcom') {
+            drawSoldierSprite(ctx, pos.x, pos.y, u, false, false, false, time);
+          } else {
+            drawSectoidSprite(ctx, pos.x, pos.y, u, false, false, time);
+          }
+          ctx.restore();
+        } else if (u.team === 'xcom') {
           drawSoldierSprite(ctx, pos.x, pos.y, u, u.id === selectedUnitId, false, shooting, time);
         } else {
           drawSectoidSprite(ctx, pos.x, pos.y, u, false, shooting, time);

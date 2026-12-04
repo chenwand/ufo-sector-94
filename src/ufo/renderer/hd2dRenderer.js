@@ -80,10 +80,15 @@ export class HD2DRenderer {
     // Telephoto Diorama Perspective Camera (classic Octopath / Triangle Strategy FOV!)
     this.camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.5, 140);
     this.camTarget = new THREE.Vector3(5, 0, 16);
+    this.camDesiredTarget = null; // Smooth cinematic glide target (cleared on manual pan)
     this.camYaw = Math.PI * 0.25; // Classic 45-deg isometric start angle
     this.camTargetYaw = Math.PI * 0.25;
     this.camPitch = 0.72; // ~41 deg elevated diorama tilt
     this.camDistance = 17.5;
+    this.muzzleFlashStart = 0;
+    this.muzzleFlashDur = 115;
+    this.muzzleFlashIntensity = 0;
+    this.extraShake = 0;
 
     // Raycaster for exact 3D ground picking
     this.raycaster = new THREE.Raycaster();
@@ -122,6 +127,18 @@ export class HD2DRenderer {
 
   spawnFootDust(x, y) {
     this.vfx.spawnFootDust(x, y);
+  }
+
+  triggerMuzzleFlash(gx, gy, colorHex = 0xffd466, intensity = 9.5) {
+    if (!this.muzzleLight) return;
+    this.muzzleLight.position.set(gx, 1.05, gy);
+    this.muzzleLight.color.set(colorHex);
+    this.muzzleFlashStart = performance.now();
+    this.muzzleFlashIntensity = intensity;
+  }
+
+  triggerShake(amount = 0.14) {
+    this.extraShake = Math.max(this.extraShake, amount);
   }
 
   setupLights() {
@@ -172,6 +189,11 @@ export class HD2DRenderer {
     this.fxLight = new THREE.PointLight(0xffcc66, 0, 12, 1.4);
     this.fxLight.position.set(10, 2, 10);
     this.scene.add(this.fxLight);
+
+    // Dedicated Muzzle Flash Light (illuminates nearby walls/floor for 115ms per shot!)
+    this.muzzleLight = new THREE.PointLight(0xffd466, 0, 8.5, 1.6);
+    this.muzzleLight.position.set(10, 1.1, 10);
+    this.scene.add(this.muzzleLight);
 
     // Pooled warm sodium-vapor Street / Farm Lamp Lights (zero per-frame allocations!)
     this.lampLights = [];
@@ -817,7 +839,16 @@ export class HD2DRenderer {
 
   // Camera Controls
   centerOn(gx, gy) {
+    this.camDesiredTarget = null;
     this.camTarget.set(gx, 0, gy);
+  }
+
+  smoothCenterOn(gx, gy) {
+    if (!this.camDesiredTarget) {
+      this.camDesiredTarget = new THREE.Vector3(gx, 0, gy);
+    } else {
+      this.camDesiredTarget.set(gx, 0, gy);
+    }
   }
 
   rotateBy(deltaRad) {
@@ -829,6 +860,7 @@ export class HD2DRenderer {
   }
 
   panScreen(dxPx, dyPx) {
+    this.camDesiredTarget = null;
     const scale = this.camDistance * 0.0021;
     const right = new THREE.Vector3(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));
     const forward = new THREE.Vector3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw));
@@ -838,6 +870,7 @@ export class HD2DRenderer {
   }
 
   panDirectional(forwardAmt, rightAmt, dt) {
+    this.camDesiredTarget = null;
     const speed = this.camDistance * 0.72 * dt;
     const right = new THREE.Vector3(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));
     const forward = new THREE.Vector3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw));
@@ -905,20 +938,53 @@ export class HD2DRenderer {
       hitPreview,
     } = uiState;
 
-    // Smoothly interpolate orbit yaw & update HD-2D particle/fire/smoke/shake VFX
+    // Smoothly interpolate orbit yaw, cinematic camera glide & update HD-2D VFX + recoil/death shake
     this.camYaw += (this.camTargetYaw - this.camYaw) * 0.14;
+    if (this.camDesiredTarget) {
+      this.camTarget.lerp(this.camDesiredTarget, Math.min(1, dt * 6.5));
+      if (this.camTarget.distanceToSquared(this.camDesiredTarget) < 0.004) {
+        this.camTarget.copy(this.camDesiredTarget);
+        this.camDesiredTarget = null;
+      }
+    }
     this.vfx.update(grid, time, dt, this.camYaw, this.camTarget);
     const sh = this.vfx.shakeOffset;
+    let exX = 0;
+    let exY = 0;
+    let exZ = 0;
+    if (this.extraShake > 0.002) {
+      exX = (Math.random() - 0.5) * this.extraShake;
+      exY = (Math.random() - 0.5) * this.extraShake * 0.6;
+      exZ = (Math.random() - 0.5) * this.extraShake;
+      this.extraShake *= Math.pow(0.04, dt);
+    } else {
+      this.extraShake = 0;
+    }
 
-    // Position camera around diorama target (+ explosion screen shake!)
+    // Update dedicated Muzzle Flash light decay (zero allocations)
+    if (this.muzzleLight) {
+      const mAge = time - this.muzzleFlashStart;
+      if (mAge >= 0 && mAge < this.muzzleFlashDur) {
+        const mp = 1 - mAge / this.muzzleFlashDur;
+        this.muzzleLight.intensity = this.muzzleFlashIntensity * mp * mp;
+      } else {
+        this.muzzleLight.intensity = 0;
+      }
+    }
+
+    // Position camera around diorama target (+ explosion & gunfire screen shake!)
     const horizDist = Math.cos(this.camPitch) * this.camDistance;
     const vertDist = Math.sin(this.camPitch) * this.camDistance;
     this.camera.position.set(
-      this.camTarget.x + Math.sin(this.camYaw) * horizDist + sh.x,
-      vertDist + sh.y,
-      this.camTarget.z + Math.cos(this.camYaw) * horizDist + sh.z
+      this.camTarget.x + Math.sin(this.camYaw) * horizDist + sh.x + exX,
+      vertDist + sh.y + exY,
+      this.camTarget.z + Math.cos(this.camYaw) * horizDist + sh.z + exZ
     );
-    this.camera.lookAt(this.camTarget.x + sh.x * 0.5, 0.25 + sh.y * 0.5, this.camTarget.z + sh.z * 0.5);
+    this.camera.lookAt(
+      this.camTarget.x + (sh.x + exX) * 0.5,
+      0.25 + (sh.y + exY) * 0.5,
+      this.camTarget.z + (sh.z + exZ) * 0.5
+    );
 
     // Biome atmospheric tinting + relocate UFO / building lights & embers (only when the map changes)
     const biome = state.biome || 'farm_night';
@@ -1041,7 +1107,9 @@ export class HD2DRenderer {
       const gx = animPos && animPos.id === u.id ? animPos.gx : u.x;
       const gy = animPos && animPos.id === u.id ? animPos.gy : u.y;
       const tileVis = grid[Math.round(gy)]?.[Math.round(gx)]?.visible;
-      const shouldShow = u.alive && (u.team === 'xcom' || tileVis);
+      const deathAnim = fxState?.deathAnims?.get(u.id);
+      const isDying = Boolean(!u.alive && deathAnim && time - deathAnim.start < 440);
+      const shouldShow = (u.alive || isDying) && (u.team === 'xcom' || tileVis);
 
       if (!shouldShow) {
         const old = this.unitMap.get(u.id);
@@ -1113,13 +1181,24 @@ export class HD2DRenderer {
       }
 
       const flashStart = fxState?.hitFlashes?.get(u.id);
-      if (flashStart && time - flashStart < 230) {
+      if (isDying) {
+        const dp = Math.min(1, (time - deathAnim.start) / 440);
+        const eased = 1 - Math.pow(1 - dp, 2);
+        leanZ = (flipX ? 1 : -1) * (Math.PI * 0.48) * eased;
+        hopY = -0.34 * eased;
+        entry.mesh.material.emissive.set(dp < 0.28 ? '#ffffff' : '#ff2a2a');
+        entry.mesh.material.emissiveIntensity = 1.6 * (1 - dp);
+        entry.mesh.material.opacity = 1 - dp * 0.85;
+        entry.mesh.material.transparent = true;
+      } else if (flashStart && time - flashStart < 230) {
         const fp = 1 - (time - flashStart) / 230;
         entry.mesh.material.emissive.set(fp > 0.5 ? '#ffffff' : '#ff2a2a');
         entry.mesh.material.emissiveIntensity = 1.9 * fp + 0.4;
+        entry.mesh.material.opacity = 1;
       } else {
         entry.mesh.material.emissive.copy(entry.baseEmissive);
         entry.mesh.material.emissiveIntensity = entry.baseEmissiveIntensity;
+        entry.mesh.material.opacity = 1;
       }
 
       entry.mesh.visible = true;

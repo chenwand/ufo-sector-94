@@ -691,6 +691,58 @@
   color: #fff;
 }
 
+/* Dramatic Reaction Fire Alert Banner */
+.reaction-alert-banner {
+  position: absolute;
+  top: calc(64px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 28;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(34, 18, 8, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1.5px solid rgba(251, 191, 36, 0.85);
+  box-shadow: 0 0 28px rgba(251, 191, 36, 0.42), var(--ui-shadow);
+  pointer-events: none;
+  animation: reactionPop 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.reaction-alert-banner.alien {
+  background: rgba(40, 10, 14, 0.94);
+  border-color: rgba(248, 113, 113, 0.9);
+  box-shadow: 0 0 28px rgba(248, 113, 113, 0.48), var(--ui-shadow);
+}
+.reaction-alert-banner .ra-bolt {
+  font-size: 18px;
+  line-height: 1;
+}
+.reaction-alert-banner div {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.reaction-alert-banner strong {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #fde68a;
+}
+.reaction-alert-banner.alien strong {
+  color: #fecaca;
+}
+.reaction-alert-banner small {
+  font-size: 10px;
+  color: #cbd5e1;
+}
+@keyframes reactionPop {
+  0% { opacity: 0; transform: translate(-50%, -10px) scale(0.88); }
+  100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
 .help-popover {
   top: calc(64px + env(safe-area-inset-top)) !important;
   left: calc(12px + env(safe-area-inset-left)) !important;
@@ -886,6 +938,95 @@
   border: 1px solid var(--ui-border);
   margin-bottom: 10px;
   display: block;
+}
+
+/* Phase 1 Art Cards: Dossiers & Craftable Item Thumbnails */
+.art-card-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+.art-card-body {
+  flex: 1;
+  min-width: 0;
+}
+.art-thumb {
+  position: relative;
+  width: 92px;
+  height: 64px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--ui-border-hi);
+  background: #080e16;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+.art-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.2s ease, filter 0.2s ease;
+}
+.craft-item:hover .art-thumb:not(.classified) img,
+.research-item:hover .art-thumb:not(.classified) img {
+  transform: scale(1.06);
+}
+.art-thumb.classified img {
+  filter: grayscale(1) blur(1.5px) brightness(0.42);
+}
+.classified-tag {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--ui-mono);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #fca5a5;
+  text-shadow: 0 1px 4px #000;
+}
+
+.dossier-hero-frame {
+  position: relative;
+  width: 100%;
+  height: 178px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(92, 255, 157, 0.35);
+  margin-bottom: 12px;
+  background: #070c12;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+.dossier-hero-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.dossier-stamp-badge {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  padding: 3px 9px;
+  border: 2px solid rgba(248, 113, 113, 0.9);
+  border-radius: 4px;
+  background: rgba(30, 8, 10, 0.78);
+  color: #fca5a5;
+  font-family: var(--ui-mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  transform: rotate(-7deg);
+  animation: stampSlam 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  pointer-events: none;
+}
+@keyframes stampSlam {
+  0% { opacity: 0; transform: scale(2.1) rotate(-14deg); }
+  75% { opacity: 1; transform: scale(0.94) rotate(-6deg); }
+  100% { opacity: 1; transform: scale(1) rotate(-7deg); }
 }
 
 .briefing-hero {
@@ -1148,4 +1289,6 @@
   .briefing-grid { gap: 6px; margin-bottom: 12px; }
   .briefing-grid > div { padding: 7px 9px; font-size: 11px; }
   .briefing-hero img { max-height: 105px; object-fit: cover; }
+  .art-thumb { width: 72px; height: 52px; }
+  .dossier-hero-frame { height: 144px; }
 }

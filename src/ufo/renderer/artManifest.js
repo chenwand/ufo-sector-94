@@ -32,4 +32,20 @@ export const ART_MANIFEST = {
     silence: true, // /ufo-art/ending_silence.jpg
     defeat: true, // /ufo-art/ending_defeat.jpg
   },
+  dossiers: {
+    autopsy_gray: true, // /ufo-art/dossier_autopsy_gray.jpg
+    alien_alloys: true, // /ufo-art/dossier_alien_alloys.jpg
+    laser_aviation: true, // /ufo-art/dossier_laser_aviation.jpg
+    plasma_weapons: true, // /ufo-art/dossier_plasma_weapons.jpg
+    files_1962: true, // /ufo-art/dossier_files_1962.jpg
+    signal_frequency: true, // /ufo-art/dossier_signal_frequency.jpg
+  },
+  craftables: {
+    armor_alloy: true, // /ufo-art/item_armor_alloy.jpg
+    plasma_rifle_craft: true, // /ufo-art/item_plasma_rifle_craft.jpg
+    avalanche_missiles: true, // /ufo-art/item_avalanche_missiles.jpg
+    air_laser: true, // /ufo-art/item_air_laser.jpg
+    air_plasma: true, // /ufo-art/item_air_plasma.jpg
+    air_armor: true, // /ufo-art/item_air_armor.jpg
+  },
 };
