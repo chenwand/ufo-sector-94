@@ -130,9 +130,12 @@ export default function UfoCampaignShell({ onSwitchGame }) {
 
   const handleLaunchMission = (contact) => {
     setActiveContact(contact);
-    const isHighAlert = contact.kind === 'base_defense' || contact.kind === 'final_bunker';
+    const isHighAlert =
+      contact.kind === 'base_defense' ||
+      contact.kind === 'final_bunker' ||
+      contact.kind === 'containment_breach';
     music.setMood(isHighAlert ? 'alert' : 'combat');
-    if (contact.kind === 'base_defense') {
+    if (contact.kind === 'base_defense' || contact.kind === 'containment_breach') {
       setScreen('battle');
       return;
     }
@@ -188,7 +191,7 @@ export default function UfoCampaignShell({ onSwitchGame }) {
     const ufo = UFO_TYPES[activeContact.ufoTypeId] || UFO_TYPES.scout;
     const zone = SECTOR_ZONES.find((z) => z.id === activeContact.zoneId);
     const biome =
-      activeContact.kind === 'base_defense'
+      activeContact.kind === 'base_defense' || activeContact.kind === 'containment_breach'
         ? 'base_s94'
         : activeContact.kind === 'terror_site'
         ? 'blackout_town'
@@ -196,7 +199,9 @@ export default function UfoCampaignShell({ onSwitchGame }) {
         ? 'bunker_1962'
         : zone?.biome || 'farm_night';
     const alienCount =
-      activeContact.kind === 'crash_site'
+      activeContact.kind === 'containment_breach'
+        ? activeContact.alienCount || 2
+        : activeContact.kind === 'crash_site'
         ? ufo.aliensCrash
         : activeContact.kind === 'final_bunker'
         ? 7
@@ -295,6 +300,19 @@ export default function UfoCampaignShell({ onSwitchGame }) {
         onReinforceContainment={() => applyCampaignUpdate((c) => reinforceContainment(c))}
         onProcessLoot={(lid, act) => applyCampaignUpdate((c) => processLootItem(c, lid, act))}
         onDismissBreakout={() => applyCampaignUpdate((c) => dismissBreakoutEvent(c))}
+        onHuntBreakout={(ev) => {
+          applyCampaignUpdate((c) => dismissBreakoutEvent(c));
+          handleLaunchMission({
+            id: `breach_${Date.now()}`,
+            kind: 'containment_breach',
+            ufoTypeId: 'scout',
+            zoneId: 'base_s94',
+            breakoutSpecies: ev.species,
+            alienCount: ev.severity === 'critical' ? 2 : 1,
+            label: `🚨 CAÇADA INTERNA — ${ev.name.toUpperCase()} SOLTO NA BASE S-94`,
+            seed: Date.now() % 999999,
+          });
+        }}
         onResolveDilemma={(did, chId) => applyCampaignUpdate((c) => resolveDilemma(c, did, chId))}
         onResetCampaign={handleOpenMenu}
         onQuickSkirmish={() => {

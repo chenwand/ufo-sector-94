@@ -84,6 +84,7 @@ function buildMission(seed, options) {
     accuracyBonus = 0,
     chryssalidBonus = 0,
     fromInterception = false,
+    breakoutSpecies = null,
   } = options;
 
   const biome = rawBiome || (missionKind === 'final_bunker' ? 'bunker_1962' : 'farm_night');
@@ -314,8 +315,10 @@ function buildMission(seed, options) {
     putProp(LZ_CENTER.x + 2, LZ_CENTER.y + 2, OBJECT.CRATE);
   }
 
-  // ---------- 3. UFO / Chamber OR Terror Site Plaza ----------
+  // ---------- 3. UFO / Chamber OR Terror Site Plaza OR Containment Breach ----------
   const isTerrorSite = missionKind === 'terror_site';
+  const isBreakout = missionKind === 'containment_breach';
+  const skipUfo = isTerrorSite || isBreakout;
   let cx = LZ_CENTER.x < MAP_SIZE / 2 ? MAP_SIZE - 8 : 7;
   let cy = LZ_CENTER.y < MAP_SIZE / 2 ? MAP_SIZE - 8 : 7;
   {
@@ -381,7 +384,7 @@ function buildMission(seed, options) {
     breachPos = pick(sides);
   }
 
-  if (!isTerrorSite) {
+  if (!skipUfo) {
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
         if (Math.abs(dx) === r && Math.abs(dy) === r) continue; // octagon cut corner
@@ -435,8 +438,8 @@ function buildMission(seed, options) {
   // - Scout (small): 1 central reactor + 2 consoles
   // - Harvester (medium): internal dividing bulkhead + harvest consoles + 1 reactor
   // - Heavy Transport (large): twin reactors + command bridge consoles + alien cargo bay crates!
-  if (isTerrorSite) {
-    // No UFO interior cores/consoles in a Terror Site
+  if (skipUfo) {
+    // No UFO interior cores/consoles in Terror Site or Containment Breach
   } else if (biome === 'bunker_1962') {
     // Upgraded Alien Underground Base: Central Signal Monolith + Twin Psi-Reactors + Inner Guard Pillars!
     setTile(cx, cy, TERRAIN.UFO_FLOOR, OBJECT.MONOLITH);
@@ -490,7 +493,7 @@ function buildMission(seed, options) {
     { x: cx + backVec.x - perpVec.x, y: cy + backVec.y - perpVec.y },
   ];
   for (const c of consoleSpots) {
-    if (!isTerrorSite && inBounds(c.x, c.y) && isInterior(c.x - cx, c.y - cy) && grid[c.y][c.x].object === OBJECT.NONE) {
+    if (!skipUfo && inBounds(c.x, c.y) && isInterior(c.x - cx, c.y - cy) && grid[c.y][c.x].object === OBJECT.NONE) {
       setTile(c.x, c.y, TERRAIN.UFO_FLOOR, OBJECT.UFO_CONSOLE);
     }
   }
@@ -812,7 +815,7 @@ function buildMission(seed, options) {
   });
 
   // ---------- 7. Alien garrison placed relative to the UFO (never fixed coordinates) ----------
-  const count = Math.max(3, Math.min(8, alienCount));
+  const count = isBreakout ? Math.max(1, Math.min(2, alienCount)) : Math.max(3, Math.min(8, alienCount));
   const taken = [];
   const farFromTaken = (x, y, gap) => taken.every((t) => dist(x, y, t.x, t.y) >= gap);
   const walkableFloor = (x, y) =>
@@ -926,14 +929,17 @@ function buildMission(seed, options) {
     let scale = 1.0;
 
     const allowHeavyAliens = ufoClass !== 'small' || biome !== 'farm_night';
+    const forcedSpecies = isBreakout && breakoutSpecies && i === 0 ? breakoutSpecies : null;
     const spawnCrimsonBoss =
-      !sp.isLeader &&
-      i === alienSpawns.length - 1 &&
-      (allowHeavyAliens || alienSpawns.length >= 5);
+      forcedSpecies === 'chryssalid' ||
+      (!forcedSpecies &&
+        !sp.isLeader &&
+        i === alienSpawns.length - 1 &&
+        (allowHeavyAliens || alienSpawns.length >= 5));
 
     if (spawnCrimsonBoss) {
       species = 'chryssalid';
-      displayName = 'Predador Carmesim';
+      displayName = isBreakout ? 'Fugitivo: Predador Carmesim' : 'Predador Carmesim';
       role = 'Monstro Insetoide Alfa';
       rank = 'ALF';
       weaponId = 'bio_acid';
@@ -942,29 +948,37 @@ function buildMission(seed, options) {
       accuracy = 64;
       reactions = 58;
       scale = 1.42;
-    } else if (!sp.isLeader && allowHeavyAliens) {
-      if (i % 3 === 1) {
-        species = 'muton';
-        displayName = 'Muton Bruto';
-        role = 'Infantaria Pesada Alien';
-        rank = 'MTN';
-        weaponId = 'plasma_rifle';
-        baseHp = 74;
-        maxTu = 52;
-        accuracy = 60;
-        reactions = 44;
-        scale = 1.12;
-      } else if (i % 3 === 2) {
-        species = 'floater';
-        displayName = 'Floater Ciborgue';
-        role = 'Batedor Flutuante';
-        rank = 'FLT';
-        weaponId = 'plasma_rifle';
-        baseHp = 46;
-        maxTu = 64;
-        accuracy = 58;
-        reactions = 52;
-      }
+    } else if (forcedSpecies === 'muton' || (!forcedSpecies && !sp.isLeader && allowHeavyAliens && i % 3 === 1)) {
+      species = 'muton';
+      displayName = isBreakout ? 'Fugitivo: Muton Bruto' : 'Muton Bruto';
+      role = 'Infantaria Pesada Alien';
+      rank = 'MTN';
+      weaponId = 'plasma_rifle';
+      baseHp = 74;
+      maxTu = 52;
+      accuracy = 60;
+      reactions = 44;
+      scale = 1.12;
+    } else if (forcedSpecies === 'floater' || (!forcedSpecies && !sp.isLeader && allowHeavyAliens && i % 3 === 2)) {
+      species = 'floater';
+      displayName = isBreakout ? 'Fugitivo: Floater Ciborgue' : 'Floater Ciborgue';
+      role = 'Batedor Flutuante';
+      rank = 'FLT';
+      weaponId = 'plasma_rifle';
+      baseHp = 46;
+      maxTu = 64;
+      accuracy = 58;
+      reactions = 52;
+    } else if (forcedSpecies === 'sectoid_leader') {
+      species = 'sectoid_leader';
+      displayName = 'Fugitivo: Sectoid Líder';
+      role = 'Comandante Psiônico';
+      rank = 'LDR';
+      weaponId = 'plasma_rifle';
+      baseHp = 54;
+      maxTu = 60;
+      accuracy = 66;
+      reactions = 56;
     }
 
     const weapon = WEAPONS[weaponId];
@@ -1077,7 +1091,7 @@ function buildMission(seed, options) {
     chryssalidSpotted: false,
     grid,
     units,
-    ufo: isTerrorSite ? null : { cx, cy, r, ufoClass, doorSide, missionKind, breachPos, doorPos, secondDoorPos },
+    ufo: skipUfo ? null : { cx, cy, r, ufoClass, doorSide, missionKind, breachPos, doorPos, secondDoorPos },
     landmarks: {
       building: building
         ? { x: building.x + building.w / 2 - 0.5, y: building.y + building.h / 2 - 0.5 }
@@ -1102,8 +1116,9 @@ function buildMission(seed, options) {
   };
 
   // Valid when every alien stands on a tile the squad can reach (UFO door counts as passable)
-  const valid =
-    alienSpawns.length >= Math.min(count, 3) && (isTerrorSite ? civilianCount >= 3 : insideCount >= 1);
+  const valid = isBreakout
+    ? alienSpawns.length >= 1
+    : alienSpawns.length >= Math.min(count, 3) && (isTerrorSite ? civilianCount >= 3 : insideCount >= 1);
   return { mission, valid };
 }
 

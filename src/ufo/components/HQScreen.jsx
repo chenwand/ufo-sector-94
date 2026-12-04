@@ -137,6 +137,7 @@ export default function HQScreen({
   onReinforceContainment,
   onProcessLoot,
   onDismissBreakout,
+  onHuntBreakout,
   onResolveDilemma,
   onResetCampaign,
   onQuickSkirmish,
@@ -1315,15 +1316,28 @@ export default function HQScreen({
             >
               <strong>Danos registrados:</strong> {campaign.lastBreakoutEvent.damageSummary}
             </div>
-            <button
-              className="retro-btn launch-btn"
-              onClick={() => {
-                sfx.playDropshipAlarm();
-                onDismissBreakout?.();
-              }}
-            >
-              ✔ CIENTE — REFORÇAR SEGURANÇA
-            </button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                className="retro-btn launch-btn"
+                style={{ flex: 1 }}
+                disabled={readySquad.length === 0}
+                onClick={() => {
+                  sfx.playDropshipAlarm();
+                  onHuntBreakout?.(campaign.lastBreakoutEvent);
+                }}
+              >
+                ⚔️ CAÇAR FUGITIVO NA BASE S-94 ({readySquad.length} AGENTES)
+              </button>
+              <button
+                className="retro-btn"
+                onClick={() => {
+                  sfx.playUiClick();
+                  onDismissBreakout?.();
+                }}
+              >
+                🛡️ DEIXAR SEGURANÇA CONTER
+              </button>
+            </div>
           </div>
         </div>
       )}

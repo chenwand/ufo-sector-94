@@ -321,6 +321,7 @@ export default function UfoGame({
         accuracyBonus: campaignMission?.accuracyBonus || 0,
         chryssalidBonus: campaignMission?.chryssalidBonus || 0,
         fromInterception: campaignMission?.kind === 'crash_site',
+        breakoutSpecies: campaignMission?.breakoutSpecies || null,
       });
       recomputeVisibility(mission.grid, mission.units);
       gameRef.current = mission;
