@@ -13,6 +13,11 @@ import {
   equipSoldierUpgrade,
   toggleSoldierActive,
   recruitSoldier,
+  renameSoldier,
+  interrogatePrisoner,
+  reinforceContainment,
+  processLootItem,
+  dismissBreakoutEvent,
   resolveDilemma,
 } from './campaign/campaignState';
 import HQScreen from './components/HQScreen';
@@ -202,6 +207,11 @@ export default function UfoCampaignShell({ onSwitchGame }) {
         onEquipSoldier={(sid, upg) => setCampaign((c) => equipSoldierUpgrade(c, sid, upg))}
         onToggleSoldierActive={(sid) => setCampaign((c) => toggleSoldierActive(c, sid))}
         onRecruit={() => setCampaign((c) => recruitSoldier(c))}
+        onRenameSoldier={(sid, name) => setCampaign((c) => renameSoldier(c, sid, name))}
+        onInterrogatePrisoner={(pid) => setCampaign((c) => interrogatePrisoner(c, pid))}
+        onReinforceContainment={() => setCampaign((c) => reinforceContainment(c))}
+        onProcessLoot={(lid, act) => setCampaign((c) => processLootItem(c, lid, act))}
+        onDismissBreakout={() => setCampaign((c) => dismissBreakoutEvent(c))}
         onResolveDilemma={(did, chId) => setCampaign((c) => resolveDilemma(c, did, chId))}
         onResetCampaign={handleOpenMenu}
         onQuickSkirmish={() => {

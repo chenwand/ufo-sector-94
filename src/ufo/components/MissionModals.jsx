@@ -211,6 +211,18 @@ export default function MissionModals({
                   {hud.stats.aliensKilled} / {hud.stats.totalAliens}
                 </strong>
               </div>
+              {(hud.stats.aliensCaptured || 0) > 0 && (
+                <div>
+                  <span>⚡ Capturados Vivos</span>
+                  <strong style={{ color: '#38bdf8' }}>{hud.stats.aliensCaptured}</strong>
+                </div>
+              )}
+              {(hud.stats.aliensFled || 0) > 0 && (
+                <div>
+                  <span>🏃 Fugiram em Pânico</span>
+                  <strong style={{ color: '#ffd43b' }}>{hud.stats.aliensFled}</strong>
+                </div>
+              )}
               <div>
                 <span>Soldados Sobreviventes</span>
                 <strong>

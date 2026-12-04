@@ -519,6 +519,22 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
         drawCorpse(ctx, pos.x, pos.y, c, tile.visible);
       }
 
+      // Dropped field loot indicator (2D Classic parity with 2.5D!)
+      if (tile.explored && tile.loot?.length > 0) {
+        const bob = Math.sin(time * 0.005 + x) * 2.5;
+        ctx.save();
+        ctx.fillStyle = 'rgba(12, 18, 28, 0.9)';
+        ctx.fillRect(pos.x - 12, pos.y + 4 + bob, 24, 15);
+        ctx.strokeStyle = '#ffd43b';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(pos.x - 12, pos.y + 4 + bob, 24, 15);
+        ctx.font = '11px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffd43b';
+        ctx.fillText('🎒', pos.x, pos.y + 15 + bob);
+        ctx.restore();
+      }
+
       // Pre-baked pixel-art 3D structure
       if (tile.object !== OBJECT.NONE) {
         if (tile.object === OBJECT.UFO_DOOR_OPEN) {
@@ -897,6 +913,18 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
       ctx.fillRect(ex - 40, ey - 30, 80, 19);
       ctx.fillStyle = inRange ? '#69db7c' : '#ff6b6b';
       ctx.fillText(inRange ? 'CURAR +28HP' : 'APROXIME-SE', ex, ey - 17);
+    } else if (actionMode === 'stun') {
+      const dist = Math.hypot(hoveredTile.x - selectedUnit.x, hoveredTile.y - selectedUnit.y);
+      const inRange = dist <= 1.5;
+      ctx.font = 'bold 11px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(6, 10, 16, 0.92)';
+      ctx.fillRect(ex - 52, ey - 30, 104, 19);
+      ctx.strokeStyle = inRange ? '#38bdf8' : '#ff4d4f';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(ex - 52, ey - 30, 104, 19);
+      ctx.fillStyle = inRange ? '#38bdf8' : '#ff6b6b';
+      ctx.fillText(inRange ? '⚡ ATORDOAR 14TU' : 'APROXIME-SE', ex, ey - 17);
     } else if (hitPreview) {
       ctx.strokeStyle = hitPreview.blocked
         ? 'rgba(255, 70, 70, 0.5)'

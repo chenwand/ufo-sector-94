@@ -391,6 +391,15 @@ export const INITIAL_SQUAD_TEMPLATES = [
   },
 ];
 
+export const STUN_SPEC = {
+  tuCost: 14,
+  range: 1.5,
+  minStun: 42,
+  maxStun: 68,
+};
+
+export const LOOT_TU_COST = 6;
+
 export function getShotTuCost(unit, modeKey) {
   const weapon = WEAPONS[unit.weaponId];
   const mode = weapon?.modes?.[modeKey];

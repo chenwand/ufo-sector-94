@@ -1731,6 +1731,10 @@ export class HD2DRenderer {
             const ok = Math.hypot(hoveredTile.x - sel.x, hoveredTile.y - sel.y) <= 1.5;
             label = ok ? 'CURAR +28HP' : 'APROXIME-SE';
             col = ok ? '#69db7c' : '#ff4d4f';
+          } else if (actionMode === 'stun') {
+            const ok = Math.hypot(hoveredTile.x - sel.x, hoveredTile.y - sel.y) <= 1.5;
+            label = ok ? '⚡ ATORDOAR 14TU' : 'APROXIME-SE';
+            col = ok ? '#38bdf8' : '#ff4d4f';
           } else if (hitPreview) {
             const elevTag =
               hitPreview.elevationMod > 0
@@ -1759,6 +1763,29 @@ export class HD2DRenderer {
       }
 
       // Floating combat popups (-34, MISS, REACTION FIRE!, etc.)
+      // Crisp Loot beacons on explored tiles with dropped weapons/medikits!
+      for (let ly = 0; ly < MAP_SIZE; ly++) {
+        for (let lx = 0; lx < MAP_SIZE; lx++) {
+          const lt = grid[ly][lx];
+          if (lt.explored && lt.loot?.length > 0) {
+            const bY = getTileBaseY(grid, lx, ly);
+            const pt = this.projectToScreen(lx, bY + 0.35 + Math.sin(time * 0.005 + lx) * 0.08, ly, width, height);
+            if (!pt.visible) continue;
+            overlayCtx.save();
+            overlayCtx.font = 'bold 11px monospace';
+            overlayCtx.textAlign = 'center';
+            overlayCtx.fillStyle = 'rgba(12, 18, 28, 0.88)';
+            overlayCtx.fillRect(pt.x - 16, pt.y - 10, 32, 16);
+            overlayCtx.strokeStyle = '#ffd43b';
+            overlayCtx.lineWidth = 1;
+            overlayCtx.strokeRect(pt.x - 16, pt.y - 10, 32, 16);
+            overlayCtx.fillStyle = '#ffd43b';
+            overlayCtx.fillText('🎒', pt.x, pt.y + 2);
+            overlayCtx.restore();
+          }
+        }
+      }
+
       if (fxState?.popups?.length) {
         for (const pop of fxState.popups) {
           const pt = this.projectToScreen(pop.x, 1.5 + pop.progress * 0.9, pop.y, width, height);

@@ -33,6 +33,8 @@ export const ART_MANIFEST = {
     hangar: true, // /ufo-art/base_hangar.jpg
     research: true, // /ufo-art/base_research.jpg
     barracks: true, // /ufo-art/base_barracks.jpg
+    containment: true, // /ufo-art/base_containment.jpg
+    armory: true, // /ufo-art/base_armory.jpg
     sectorMap: true, // /ufo-art/sector94_map.jpg
     interceptSky: true, // /ufo-art/intercept_sky_bg.jpg
   },

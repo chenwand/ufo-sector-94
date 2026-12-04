@@ -151,3 +151,122 @@ export function evaluateTurnStartPanic(grid, units, hasDropship = true) {
 
   return events;
 }
+
+// ============================================================
+// ALIEN MORALE, TELEPATHIC BREAKDOWN & BATTLEFIELD ESCAPE
+// ============================================================
+export function getAlienBravery(alien) {
+  if (typeof alien.bravery === 'number') return alien.bravery;
+  if (alien.species === 'chryssalid') return 100;
+  if (alien.isLeader || alien.species === 'sectoid_leader') return 90;
+  if (alien.species === 'muton') return 85;
+  if (alien.species === 'floater') return 64;
+  return 52;
+}
+
+export function applyAlienMoraleEvent(units, eventType, targetUnit = null) {
+  const aliens = units.filter((u) => u.team === 'alien' && u.alive);
+  if (eventType === 'alien_killed') {
+    const isLeader = Boolean(targetUnit?.isLeader || targetUnit?.species === 'sectoid_leader');
+    const isHeavy = targetUnit?.species === 'muton' || targetUnit?.species === 'chryssalid';
+    const baseLoss = isLeader ? -34 : isHeavy ? -18 : -12;
+    for (const a of aliens) {
+      if (a.species === 'chryssalid') continue; // Pure apex predator: fearless!
+      if (typeof a.morale !== 'number') a.morale = 100;
+      const mult = a.species === 'muton' ? 0.7 : 1.0;
+      a.morale = Math.max(0, Math.min(100, Math.round(a.morale + baseLoss * mult)));
+    }
+    return { leaderKilled: isLeader };
+  }
+  if (eventType === 'alien_wounded' && targetUnit && targetUnit.team === 'alien' && targetUnit.alive) {
+    if (targetUnit.species === 'chryssalid') return { leaderKilled: false };
+    if (typeof targetUnit.morale !== 'number') targetUnit.morale = 100;
+    if (targetUnit.hp < targetUnit.maxHp * 0.45) {
+      targetUnit.morale = Math.max(0, targetUnit.morale - 20);
+    }
+  }
+  return { leaderKilled: false };
+}
+
+export function isAtMapEscapeEdge(x, y, biome = 'farm_night') {
+  if (biome === 'base_s94') {
+    return x >= MAP_SIZE - 4 && y <= 4;
+  }
+  return x <= 1 || x >= MAP_SIZE - 2 || y <= 1 || y >= MAP_SIZE - 2;
+}
+
+export function evaluateAlienPanic(grid, units, alien, biome = 'farm_night') {
+  if (!alien || !alien.alive || alien.team !== 'alien') return null;
+  if (alien.species === 'chryssalid') return null; // Fearless predator!
+  if (typeof alien.morale !== 'number') alien.morale = 100;
+
+  if (alien.morale >= 48) {
+    alien.morale = Math.min(100, alien.morale + 5);
+    alien.panicState = null;
+    return null;
+  }
+
+  const bravery = getAlienBravery(alien);
+  const deficit = (48 - alien.morale) / 48;
+  const braveryFactor = Math.max(0.3, 1.25 - bravery / 100);
+  const panicChance = Math.min(0.85, Math.max(0.22, deficit * braveryFactor));
+  if (Math.random() > panicChance) {
+    alien.morale = Math.min(100, alien.morale + 6);
+    alien.panicState = null;
+    return null;
+  }
+
+  const xcom = units.filter((u) => u.team === 'xcom' && u.alive);
+
+  // Mutons tend to go Berserk instead of fleeing
+  if (alien.species === 'muton' && Math.random() < 0.62 && alien.ammo > 0) {
+    const visibleSoldiers = xcom.filter((s) => grid[alien.y]?.[alien.x]?.visible && Math.hypot(s.x - alien.x, s.y - alien.y) <= 12);
+    if (visibleSoldiers.length > 0) {
+      alien.panicState = 'berserk';
+      return { type: 'berserk', target: visibleSoldiers[0] };
+    }
+  }
+
+  // Otherwise Flee towards the nearest escape edge (or freeze if cornered)
+  if (Math.random() < 0.78) {
+    alien.panicState = 'flee';
+    const candidates =
+      biome === 'base_s94'
+        ? [
+            { x: MAP_SIZE - 3, y: 2 },
+            { x: MAP_SIZE - 2, y: 3 },
+          ]
+        : [
+            { x: 1, y: alien.y },
+            { x: MAP_SIZE - 2, y: alien.y },
+            { x: alien.x, y: 1 },
+            { x: alien.x, y: MAP_SIZE - 2 },
+            { x: MAP_SIZE - 2, y: 1 },
+            { x: 1, y: 1 },
+          ];
+
+    // Pick closest escape point that is furthest from X-COM average position
+    let bestPath = null;
+    let bestScore = -Infinity;
+    const avgX = xcom.length ? xcom.reduce((s, u) => s + u.x, 0) / xcom.length : 4;
+    const avgY = xcom.length ? xcom.reduce((s, u) => s + u.y, 0) / xcom.length : MAP_SIZE - 5;
+
+    for (const c of candidates) {
+      const pathRes = findPath(grid, units, alien.x, alien.y, c.x, c.y, alien.id, 22);
+      if (!pathRes || pathRes.path.length === 0) continue;
+      const distFromXcom = Math.hypot(c.x - avgX, c.y - avgY);
+      const score = distFromXcom - pathRes.path.length * 0.85;
+      if (score > bestScore) {
+        bestScore = score;
+        bestPath = pathRes.path;
+      }
+    }
+
+    const steps = bestPath ? bestPath.filter((st) => st.cumTu <= alien.tu) : [];
+    return { type: 'flee', path: steps };
+  }
+
+  alien.panicState = 'freeze';
+  alien.tu = 0;
+  return { type: 'freeze' };
+}

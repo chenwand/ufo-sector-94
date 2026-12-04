@@ -7,6 +7,8 @@ import {
   TU_COSTS,
   GRENADE_SPEC,
   FLARE_SPEC,
+  STUN_SPEC,
+  LOOT_TU_COST,
   getShotTuCost,
 } from '../engine/constants';
 
@@ -22,6 +24,7 @@ export default function TacticalHud({
   onReload,
   onToggleKneel,
   onCycleReserve,
+  onPickupLoot,
   onNextSoldier,
   onEndTurn,
 }) {
@@ -307,6 +310,30 @@ export default function TacticalHud({
               <span>{sel.kneeling ? 'Em pé' : 'Ajoelhar'}</span>
               <small>{TU_COSTS.KNEEL}</small>
             </button>
+
+            <button
+              className={`act-tile heal ${actionMode === 'stun' ? 'selected' : ''}`}
+              disabled={phase !== 'player' || sel.tu < STUN_SPEC.tuCost}
+              onClick={() => pickMode('stun')}
+              title="Bastão Atordoador (capturar alien vivo corpo-a-corpo)"
+            >
+              <span style={{ fontSize: 18, lineHeight: 1 }}>⚡</span>
+              <span>Atordoar</span>
+              <small>{STUN_SPEC.tuCost}</small>
+            </button>
+
+            {hud?.nearbyLoot && (
+              <button
+                className="act-tile toggled"
+                disabled={phase !== 'player' || sel.tu < LOOT_TU_COST}
+                onClick={onPickupLoot}
+                title={`Recolher item no chão (${LOOT_TU_COST} TU)`}
+              >
+                <span style={{ fontSize: 18, lineHeight: 1 }}>🎒</span>
+                <span>Loot</span>
+                <small>{LOOT_TU_COST}</small>
+              </button>
+            )}
 
             {sel.medikits > 0 && (
               <button

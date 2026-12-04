@@ -5,12 +5,97 @@ import {
   OBJECT_PROPS,
   WEAPONS,
   GRENADE_SPEC,
+  STUN_SPEC,
   getShotTuCost,
 } from './constants.js';
 import { inBounds, computeHitChance, canUnitSeeUnit, getDirection } from './visibility.js';
 
 function randInt(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function dropUnitLoot(tile, unit) {
+  if (!tile.loot) tile.loot = [];
+  const dropWeaponId =
+    unit.weaponId && unit.weaponId !== 'bio_acid' && WEAPONS[unit.weaponId] ? unit.weaponId : null;
+  const dropGrenades = unit.team === 'xcom' ? unit.grenades || 0 : 0;
+  const dropMedikits = unit.team === 'xcom' ? unit.medikits || 0 : 0;
+  if (dropWeaponId || dropGrenades > 0 || dropMedikits > 0) {
+    tile.loot.push({
+      weaponId: dropWeaponId,
+      weaponName: dropWeaponId ? WEAPONS[dropWeaponId].name : null,
+      grenades: dropGrenades,
+      medikits: dropMedikits,
+      fromTeam: unit.team,
+    });
+  }
+}
+
+// Classic 1994 Stun Rod attack: deals non-lethal stun; if stun >= remaining HP, alien is captured ALIVE!
+export function applyStunAttack(grid, attacker, target, stats) {
+  if (!target.alive) return { captured: false, stunDmg: 0 };
+  attacker.facing = getDirection(attacker.x, attacker.y, target.x, target.y);
+  const stunDmg = randInt(STUN_SPEC.minStun, STUN_SPEC.maxStun);
+  target.stun = (target.stun || 0) + stunDmg;
+
+  if (target.stun >= target.hp) {
+    target.alive = false;
+    target.captured = true;
+    target.tu = 0;
+    const tile = grid[target.y][target.x];
+    tile.corpses.push({
+      team: target.team,
+      name: `${target.name} (CAPTURADO)`,
+      suitColor: '#38bdf8',
+      isLeader: target.isLeader || false,
+      captured: true,
+    });
+    dropUnitLoot(tile, target);
+    if (attacker) attacker.kills = (attacker.kills || 0) + 1;
+    if (stats && target.team === 'alien') {
+      stats.aliensCaptured = (stats.aliensCaptured || 0) + 1;
+    }
+    return { captured: true, stunDmg, totalStun: target.stun };
+  }
+
+  return { captured: false, stunDmg, totalStun: target.stun };
+}
+
+// Collect field loot (fallen ally gear or alien Plasma weapons!)
+export function collectTileLoot(grid, unit, tx, ty) {
+  const tile = grid[ty]?.[tx];
+  if (!tile || !tile.loot || tile.loot.length === 0) return null;
+  const picked = [];
+  const WEAPON_TIER = {
+    rifle: 1,
+    cannon: 2,
+    plasma_pistol: 3,
+    laser: 4,
+    plasma_rifle: 5,
+    heavy_plasma: 6,
+  };
+
+  for (const item of tile.loot) {
+    if (item.grenades > 0) {
+      unit.grenades = (unit.grenades || 0) + item.grenades;
+      picked.push(`+${item.grenades} Granada(s)`);
+    }
+    if (item.medikits > 0) {
+      unit.medikits = (unit.medikits || 0) + item.medikits;
+      picked.push(`+${item.medikits} Medikit`);
+    }
+    if (item.weaponId && WEAPONS[item.weaponId]) {
+      const curTier = WEAPON_TIER[unit.weaponId] || 1;
+      const newTier = WEAPON_TIER[item.weaponId] || 1;
+      if (newTier > curTier || item.fromTeam === 'alien') {
+        unit.weaponId = item.weaponId;
+        unit.ammo = WEAPONS[item.weaponId].maxAmmo;
+        picked.push(WEAPONS[item.weaponId].name);
+      }
+    }
+  }
+  tile.loot = [];
+  return picked.length > 0 ? picked : ['Equipamento recolhido'];
 }
 
 export function damageObject(grid, x, y, damage, stats) {
@@ -54,6 +139,7 @@ export function applyUnitDamage(grid, unit, damage, attacker, stats) {
       suitColor: unit.suitColor || '#7d8a7e',
       isLeader: unit.isLeader || false,
     });
+    dropUnitLoot(tile, unit);
     if (attacker) attacker.kills = (attacker.kills || 0) + 1;
     if (stats) {
       if (unit.team === 'alien') stats.aliensKilled++;

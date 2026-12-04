@@ -3,11 +3,24 @@
 import { assetUrl } from './artManifest.js';
 
 const bgCache = {};
+const prisonerSpriteCache = {};
 if (typeof Image !== 'undefined') {
-  for (const key of ['base_overview', 'base_hangar', 'base_research', 'base_barracks']) {
+  for (const key of [
+    'base_overview',
+    'base_hangar',
+    'base_research',
+    'base_barracks',
+    'base_containment',
+    'base_armory',
+  ]) {
     const img = new Image();
     img.src = assetUrl(`ufo-art/${key}.jpg`);
     bgCache[key] = img;
+  }
+  for (const sp of ['sectoid', 'sectoid_leader', 'muton', 'floater', 'chryssalid']) {
+    const img = new Image();
+    img.src = assetUrl(`ufo-art/sprites/${sp}.png`);
+    prisonerSpriteCache[sp] = img;
   }
 }
 
@@ -395,6 +408,154 @@ function renderBarracksCloseUp(ctx, w, h, campaign, time) {
   );
 }
 
+// ============================================================================
+// 5. ALIEN CONTAINMENT CELL: LIVE CAPTURED PRISONERS INSIDE GLASS TUBE!
+// ============================================================================
+function renderContainmentCloseUp(ctx, w, h, campaign, time) {
+  const prisoners = campaign?.containment?.prisoners || [];
+  const reinforced = Boolean(campaign?.containment?.reinforced);
+  const rawRisk = prisoners.reduce((sum, p) => sum + (p.danger || 10), 0);
+  const riskPct = Math.min(85, Math.round(reinforced ? rawRisk * 0.5 : rawRisk));
+  const highRisk = riskPct >= 25;
+
+  // Subtle glass-banging tremor when a dangerous alien is agitated!
+  const shakeX = highRisk && Math.sin(time * 0.017) > 0.82 ? (Math.sin(time * 0.09) * 2.5) : 0;
+
+  const img = getBg('base_containment');
+  if (img) {
+    const breathe = 1.02 + Math.sin(time * 0.0005) * 0.008;
+    drawCoverImage(ctx, img, w, h, breathe, shakeX, 0);
+  } else {
+    ctx.fillStyle = '#071216';
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  // Render captured alien sprite inside the central armored glass cylinder!
+  if (prisoners.length > 0) {
+    const idx = Math.floor(time / 4200) % prisoners.length;
+    const p = prisoners[idx];
+    const spImg = prisonerSpriteCache[p.species] || prisonerSpriteCache.sectoid;
+    if (spImg && spImg.complete && spImg.naturalWidth > 0) {
+      const bobY = Math.sin(time * 0.0032) * 5;
+      const swayX = Math.sin(time * 0.0018) * 3;
+      const size = Math.min(h * (p.species === 'chryssalid' ? 0.44 : 0.38), 118);
+      const cx = w * 0.5 + swayX + shakeX;
+      const cy = h * 0.51 + bobY;
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.globalAlpha = 0.9;
+      ctx.drawImage(spImg, Math.round(cx - size / 2), Math.round(cy - size / 2), Math.round(size), Math.round(size));
+      ctx.restore();
+    }
+
+    // Rising containment stasis bubbles inside the cylinder
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 12; i++) {
+      const t = ((time * 0.00045 + i * 0.19) % 1);
+      const bx = w * (0.44 + ((i * 0.073) % 0.12));
+      const by = h * (0.72 - t * 0.46);
+      const br = 1.2 + (i % 3) * 0.9;
+      ctx.fillStyle = highRisk ? `rgba(255, 110, 90, ${(1 - t) * 0.65})` : `rgba(110, 255, 220, ${(1 - t) * 0.6})`;
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Vertical holographic containment forcefield scanline
+    const scanY = h * (0.24 + ((time * 0.00038) % 1) * 0.5);
+    const sg = ctx.createLinearGradient(w * 0.42, scanY - 8, w * 0.42, scanY + 8);
+    sg.addColorStop(0, 'rgba(56, 232, 255, 0)');
+    sg.addColorStop(0.5, highRisk ? 'rgba(255, 90, 90, 0.55)' : 'rgba(92, 255, 196, 0.45)');
+    sg.addColorStop(1, 'rgba(56, 232, 255, 0)');
+    ctx.fillStyle = sg;
+    ctx.fillRect(w * 0.42, scanY - 8, w * 0.16, 16);
+
+    // Blinking warning beacons when risk is high
+    if (highRisk) {
+      const alarm = 0.22 + 0.28 * Math.abs(Math.sin(time * 0.009));
+      for (const bx of [w * 0.125, w * 0.865]) {
+        const ag = ctx.createRadialGradient(bx, h * 0.36, 2, bx, h * 0.36, w * 0.14);
+        ag.addColorStop(0, `rgba(255, 65, 65, ${alarm})`);
+        ag.addColorStop(1, 'rgba(255, 0, 0, 0)');
+        ctx.fillStyle = ag;
+        ctx.fillRect(bx - w * 0.15, h * 0.18, w * 0.3, h * 0.36);
+      }
+    }
+    ctx.restore();
+  } else {
+    drawDustMotes(ctx, w, h, time, '92, 255, 210', 10);
+  }
+
+  drawStatusPill(
+    ctx,
+    prisoners.length > 0
+      ? `● CONTENÇÃO: ${prisoners.length} PRISIONEIRO(S) VIVO(S)`
+      : '● CELA VAZIA — USE BASTÃO ATORDOADOR EM COMBATE',
+    14,
+    h - 10,
+    prisoners.length > 0 ? '#38bdf8' : '#94a3b8'
+  );
+  if (prisoners.length > 0) {
+    drawStatusPill(
+      ctx,
+      `⚠ RISCO FUGA: ${riskPct}%${reinforced ? ' (REFORÇADA)' : ''}`,
+      Math.max(210, Math.round(w * 0.62)),
+      h - 10,
+      highRisk ? '#ff6b6b' : '#5cff9d'
+    );
+  }
+}
+
+// ============================================================================
+// 6. ALIEN ARMORY / SALVAGE DEPOT: GLOWING PLASMA & ISOTOPE SCANNER
+// ============================================================================
+function renderArmoryCloseUp(ctx, w, h, campaign, time) {
+  const img = getBg('base_armory');
+  if (img) {
+    const breathe = 1.02 + Math.sin(time * 0.00045) * 0.008;
+    drawCoverImage(ctx, img, w, h, breathe, Math.cos(time * 0.0003) * 4, 0);
+  } else {
+    ctx.fillStyle = '#090e16';
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  const lootCount = (campaign?.capturedLoot || []).length;
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  // Pulsing emerald glow on the Isotope-115 containment cages (left & right)
+  const pulse = 0.18 + 0.12 * Math.sin(time * 0.0045);
+  for (const cx of [w * 0.35, w * 0.78]) {
+    const g = ctx.createRadialGradient(cx, h * 0.45, 4, cx, h * 0.45, w * 0.14);
+    g.addColorStop(0, `rgba(74, 255, 145, ${pulse})`);
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(cx - w * 0.15, h * 0.2, w * 0.3, h * 0.5);
+  }
+
+  // Diagnostic green laser scanline sweeping across the salvage workbench
+  const scanX = w * (0.36 + ((Math.sin(time * 0.0018) * 0.5 + 0.5) * 0.28));
+  const lg = ctx.createLinearGradient(scanX - 10, 0, scanX + 10, 0);
+  lg.addColorStop(0, 'rgba(92, 255, 157, 0)');
+  lg.addColorStop(0.5, 'rgba(92, 255, 157, 0.35)');
+  lg.addColorStop(1, 'rgba(92, 255, 157, 0)');
+  ctx.fillStyle = lg;
+  ctx.fillRect(scanX - 10, h * 0.48, 20, h * 0.26);
+  ctx.restore();
+
+  drawDustMotes(ctx, w, h, time, '150, 255, 195', 14);
+
+  drawStatusPill(
+    ctx,
+    lootCount > 0 ? `● DEPÓSITO S-94: ${lootCount} ESPÓLIO(S) CAPTURADO(S)` : '● DEPÓSITO VAZIO — RECUPERE ARMAS ALIENÍGENAS',
+    14,
+    h - 10,
+    lootCount > 0 ? '#ffd43b' : '#94a3b8'
+  );
+}
+
 export function renderBaseDiorama(ctx, w, h, mode, campaign, time, hoveredRoom = null) {
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
@@ -406,5 +567,9 @@ export function renderBaseDiorama(ctx, w, h, mode, campaign, time, hoveredRoom =
     renderResearchCloseUp(ctx, w, h, campaign, time);
   } else if (mode === 'barracks') {
     renderBarracksCloseUp(ctx, w, h, campaign, time);
+  } else if (mode === 'containment') {
+    renderContainmentCloseUp(ctx, w, h, campaign, time);
+  } else if (mode === 'armory') {
+    renderArmoryCloseUp(ctx, w, h, campaign, time);
   }
 }

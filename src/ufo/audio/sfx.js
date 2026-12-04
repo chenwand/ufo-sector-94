@@ -474,6 +474,32 @@ class TacticalAudioEngine {
     this._tone({ freqStart: 660, freqEnd: 880, duration: 0.18, type: 'sine', volume: 0.13, delay: 0.12, wet: 0.4 });
   }
 
+  playPsionic() {
+    // Eerie 1994 telepathic sine/saw sweep
+    this._tone({ freqStart: 780, freqEnd: 190, duration: 0.42, type: 'sine', volume: 0.16, wet: 0.65 });
+    this._tone({ freqStart: 410, freqEnd: 690, duration: 0.36, type: 'triangle', volume: 0.11, delay: 0.06, wet: 0.6 });
+    this._noise({ duration: 0.28, volume: 0.06, freq: 1400, freqEnd: 600, type: 'bandpass', q: 4.5, wet: 0.5 });
+  }
+
+  playStun() {
+    // Crisp high-voltage Stun Rod electric arc crackle
+    this._noise({ duration: 0.16, volume: 0.2, freq: 3400, freqEnd: 1600, type: 'bandpass', q: 2.2, wet: 0.35 });
+    this._tone({ freqStart: 1200, freqEnd: 240, duration: 0.14, type: 'sawtooth', volume: 0.14, wet: 0.3 });
+    this._tone({ freqStart: 620, freqEnd: 180, duration: 0.18, type: 'square', volume: 0.09, delay: 0.05, wet: 0.25 });
+  }
+
+  playDropshipAlarm() {
+    // Urgent twin cockpit klaxon + VTOL turbine spool-up
+    this._tone({ freqStart: 580, freqEnd: 580, duration: 0.14, type: 'sawtooth', volume: 0.16, filterFreq: 1400, wet: 0.3 });
+    this._tone({ freqStart: 760, freqEnd: 760, duration: 0.16, type: 'sawtooth', volume: 0.16, delay: 0.17, filterFreq: 1600, wet: 0.3 });
+    this._noise({ duration: 0.55, volume: 0.14, freq: 220, freqEnd: 920, type: 'bandpass', q: 1.4, delay: 0.1, wet: 0.4 });
+  }
+
+  playPickup() {
+    this._tone({ freqStart: 520, freqEnd: 780, duration: 0.08, type: 'triangle', volume: 0.12, wet: 0.25 });
+    this._tone({ freqStart: 780, freqEnd: 1040, duration: 0.1, type: 'sine', volume: 0.11, delay: 0.07, wet: 0.3 });
+  }
+
   playTurnChime() {
     // Subtle military comm squelch + crisp turn-ready tones
     this._noise({ duration: 0.04, volume: 0.07, freq: 2800, type: 'bandpass', wet: 0.1 });

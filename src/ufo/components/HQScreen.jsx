@@ -40,6 +40,7 @@ const CONTACT_ICON = {
   aerial_ufo: 'ufo',
   crash_site: 'fire',
   landed_ufo: 'landed',
+  base_defense: 'fire',
   final_bunker: 'monolith',
 };
 
@@ -47,10 +48,12 @@ const SHORT_ZONE_LABEL = {
   farm_west: 'Fazendas',
   blackout_town: 'Vila',
   north_dam: 'Represa',
+  base_s94: 'Base S-94',
   old_bunker: 'Bunker 62',
 };
 
 function getShortBlipLabel(ct) {
+  if (ct.kind === 'base_defense') return '🚨 INVASÃO S-94';
   if (ct.kind === 'final_bunker') return 'Bunker 62';
   const ufoShort =
     ct.ufoTypeId === 'heavy_transport'
@@ -127,6 +130,11 @@ export default function HQScreen({
   onEquipSoldier,
   onToggleSoldierActive,
   onRecruit,
+  onRenameSoldier,
+  onInterrogatePrisoner,
+  onReinforceContainment,
+  onProcessLoot,
+  onDismissBreakout,
   onResolveDilemma,
   onResetCampaign,
   onQuickSkirmish,
@@ -140,6 +148,8 @@ export default function HQScreen({
   const [interceptContact, setInterceptContact] = useState(null);
   const [openDossierId, setOpenDossierId] = useState(null);
   const [radarEvent, setRadarEvent] = useState(null);
+  const [renamingId, setRenamingId] = useState(null);
+  const [renameDraft, setRenameDraft] = useState('');
   const radarTimerRef = useRef(null);
 
   useEffect(
@@ -679,6 +689,66 @@ export default function HQScreen({
             </section>
 
             <section className="hq-card dossier-reader">
+              {/* ALIEN CONTAINMENT CELL ("PRESÍDIO S-94") */}
+              <div className="card-hdr">
+                <span>🔒 CELA DE CONTENÇÃO ALIENÍGENA</span>
+                {campaign.containment?.reinforced ? (
+                  <span className="tag-green">🛡️ CAMPO DUPLO</span>
+                ) : (
+                  <button
+                    className="mini-btn"
+                    disabled={campaign.resources.funds < 80}
+                    onClick={() => {
+                      sfx.playTurnChime();
+                      onReinforceContainment?.();
+                    }}
+                    title="Reduz pela metade o risco de fuga de prisioneiros"
+                  >
+                    🛡️ REFORÇAR ($80)
+                  </button>
+                )}
+              </div>
+
+              <BaseDioramaCanvas mode="containment" campaign={campaign} />
+
+              {(campaign.containment?.prisoners || []).length > 0 && (
+                <div className="research-list" style={{ marginBottom: 14 }}>
+                  {campaign.containment.prisoners.map((p) => {
+                    const effRisk = Math.round(
+                      (p.danger || 12) * (campaign.containment?.reinforced ? 0.5 : 1)
+                    );
+                    return (
+                      <div key={p.id} className="research-item active" style={{ padding: '8px 10px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <img
+                              src={assetUrl(`ufo-art/sprites/${p.species || 'sectoid'}.png`)}
+                              alt={p.name}
+                              style={{ width: 34, height: 34, imageRendering: 'pixelated', background: '#07151c', borderRadius: 6, border: '1px solid rgba(56, 189, 248, 0.4)' }}
+                            />
+                            <div>
+                              <strong style={{ fontSize: 12, color: '#e2f8ff', display: 'block' }}>{p.name}</strong>
+                              <small style={{ color: effRisk >= 18 ? '#ff8787' : '#74c0fc', fontSize: 11 }}>
+                                Risco de fuga: {effRisk}% / ciclo · +1 pesq. passiva
+                              </small>
+                            </div>
+                          </div>
+                          <button
+                            className="retro-btn sm"
+                            onClick={() => {
+                              sfx.playHeal();
+                              onInterrogatePrisoner?.(p.id);
+                            }}
+                          >
+                            🧪 INTERROGAR (+PESQ / +$)
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
               <div className="card-hdr">
                 <span>ARQUIVO CONFIDENCIAL — DOSSIÊS S-94</span>
                 <span className="tag-green">{campaign.research.completed.length}/{RESEARCH_ITEMS.length} DECIFRADOS</span>
@@ -833,6 +903,53 @@ export default function HQScreen({
                   );
                 })}
               </div>
+
+              {/* CAPTURED ALIEN LOOT ARMORY / SALVAGE DEPOT */}
+              <div className="card-hdr" style={{ marginTop: 14 }}>
+                <span>📦 DEPÓSITO DE ESPÓLIOS ALIENÍGENAS</span>
+                <span className="tag-green">{(campaign.capturedLoot || []).length} ITENS</span>
+              </div>
+              <BaseDioramaCanvas mode="armory" campaign={campaign} />
+              {(campaign.capturedLoot || []).length === 0 ? (
+                <div className="empty-box" style={{ marginTop: 8 }}>
+                  Vença missões táticas para armazenar armas de Plasma e carapaças intactas para vender ou desmontar.
+                </div>
+              ) : (
+                <div className="research-list" style={{ marginTop: 8 }}>
+                  {campaign.capturedLoot.map((item) => (
+                    <div key={item.id} className="research-item" style={{ padding: '8px 10px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                        <div>
+                          <strong style={{ fontSize: 12, color: '#ffe066', display: 'block' }}>{item.name}</strong>
+                          <small style={{ color: '#94a3b8', fontSize: 11 }}>
+                            Venda: +${item.sellValue} · Desmonte: +{item.alloyYield} Ligas, +{item.isotopeYield} Iso
+                          </small>
+                        </div>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button
+                            className="retro-btn sm"
+                            onClick={() => {
+                              sfx.playPickup();
+                              onProcessLoot?.(item.id, 'sell');
+                            }}
+                          >
+                            💰 +${item.sellValue}
+                          </button>
+                          <button
+                            className="retro-btn sm toggled"
+                            onClick={() => {
+                              sfx.playReload();
+                              onProcessLoot?.(item.id, 'salvage');
+                            }}
+                          >
+                            🔩 DESMONTAR
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
           </div>
         )}
@@ -871,7 +988,64 @@ export default function HQScreen({
                         />
                         <div className="roster-info">
                           <div className="roster-name">
-                            <strong>[{s.rank}] {s.name}</strong>
+                            {renamingId === s.id ? (
+                              <form
+                                style={{ display: 'flex', gap: 6, alignItems: 'center', flex: 1 }}
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  if (renameDraft.trim()) onRenameSoldier?.(s.id, renameDraft);
+                                  setRenamingId(null);
+                                }}
+                              >
+                                <input
+                                  type="text"
+                                  value={renameDraft}
+                                  maxLength={26}
+                                  autoFocus
+                                  onChange={(e) => setRenameDraft(e.target.value)}
+                                  style={{
+                                    background: '#0a121c',
+                                    color: '#e9f7ef',
+                                    border: '1px solid #5cff9d',
+                                    borderRadius: 4,
+                                    padding: '2px 6px',
+                                    fontSize: 12,
+                                    width: 145,
+                                  }}
+                                />
+                                <button type="submit" className="retro-btn sm">✓</button>
+                                <button
+                                  type="button"
+                                  className="retro-btn sm"
+                                  onClick={() => setRenamingId(null)}
+                                >
+                                  ✕
+                                </button>
+                              </form>
+                            ) : (
+                              <strong style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                <span>🎖️ [{s.rank}] {s.name}</span>
+                                <button
+                                  type="button"
+                                  title="Renomear soldado"
+                                  onClick={() => {
+                                    setRenamingId(s.id);
+                                    setRenameDraft(s.name);
+                                  }}
+                                  style={{
+                                    background: 'transparent',
+                                    border: '1px solid rgba(130, 160, 195, 0.35)',
+                                    color: '#9bb3cc',
+                                    borderRadius: 4,
+                                    padding: '0 5px',
+                                    fontSize: 11,
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  ✎
+                                </button>
+                              </strong>
+                            )}
                             <span className={`status-pill ${s.status}`}>
                               {s.status === 'ready'
                                 ? s.activeInSquad
@@ -881,7 +1055,7 @@ export default function HQScreen({
                             </span>
                           </div>
                           <div className="roster-meta">
-                            HP {s.maxHp} {s.chitinUpgraded ? '(+QUITINA)' : s.armorUpgraded ? '(+LIGA)' : ''} • TU {s.maxTu} • MIRA {s.accuracy} • ABATES {s.kills}
+                            HP {s.maxHp} {s.chitinUpgraded ? '(+QUITINA)' : s.armorUpgraded ? '(+LIGA)' : ''} • TU {s.maxTu} • MIRA {s.accuracy} • COR {s.bravery ?? 68} • ABATES {s.kills}
                           </div>
                           <div className="roster-wpn-chip">
                             <img
@@ -1076,6 +1250,60 @@ export default function HQScreen({
             </div>
             <button className="retro-btn launch-btn" onClick={onResetCampaign}>
               🔄 NOVA CAMPANHA — SETOR 94
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ALIEN CONTAINMENT BREAKOUT EMERGENCY MODAL */}
+      {campaign.lastBreakoutEvent && !campaign.ending && (
+        <div className="ufo-modal-backdrop">
+          <div className="ufo-modal defeat" style={{ borderColor: '#ff4d4f' }}>
+            <div className="modal-tag" style={{ color: '#ff6b6b' }}>
+              🚨 EMERGÊNCIA INTERNA // DIA {campaign.lastBreakoutEvent.day}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 16, margin: '8px 0 12px' }}>
+              <img
+                src={assetUrl(`ufo-art/sprites/${campaign.lastBreakoutEvent.species || 'sectoid'}.png`)}
+                alt={campaign.lastBreakoutEvent.name}
+                style={{
+                  width: 72,
+                  height: 72,
+                  imageRendering: 'pixelated',
+                  background: 'rgba(40, 8, 12, 0.85)',
+                  border: '2px solid #ff4d4f',
+                  borderRadius: 10,
+                  padding: 4,
+                }}
+              />
+              <div style={{ textAlign: 'left' }}>
+                <h2 style={{ margin: 0, color: '#ff6b6b' }}>FUGA DA CONTENÇÃO!</h2>
+                <p style={{ margin: '4px 0 0', fontSize: 13 }}>
+                  <strong>{campaign.lastBreakoutEvent.name}</strong> rompeu a câmara de vidro e causou estragos antes de ser neutralizado pela segurança!
+                </p>
+              </div>
+            </div>
+            <div
+              style={{
+                background: 'rgba(60, 12, 16, 0.55)',
+                border: '1px solid rgba(255, 77, 79, 0.45)',
+                borderRadius: 8,
+                padding: '10px 12px',
+                color: '#ffd8a8',
+                fontSize: 13,
+                marginBottom: 14,
+              }}
+            >
+              <strong>Danos registrados:</strong> {campaign.lastBreakoutEvent.damageSummary}
+            </div>
+            <button
+              className="retro-btn launch-btn"
+              onClick={() => {
+                sfx.playDropshipAlarm();
+                onDismissBreakout?.();
+              }}
+            >
+              ✔ CIENTE — REFORÇAR SEGURANÇA
             </button>
           </div>
         </div>

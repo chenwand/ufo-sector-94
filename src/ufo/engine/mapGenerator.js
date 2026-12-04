@@ -36,6 +36,7 @@ function createTile(terrain = TERRAIN.GRASS, object = OBJECT.NONE, variant = 0) 
     elevation: 0,
     isRamp: false,
     corpses: [],
+    loot: [],
   };
 }
 
@@ -944,7 +945,16 @@ function buildMission(seed, options) {
       kneeling: false,
       alive: true,
       morale: 100,
-      bravery: sp.isLeader ? 90 : 75,
+      bravery:
+        species === 'chryssalid'
+          ? 100
+          : sp.isLeader
+          ? 90
+          : species === 'muton'
+          ? 85
+          : species === 'floater'
+          ? 64
+          : 52,
       panicState: null,
       psiUsedThisTurn: false,
       reservedTuMode: 'none',
@@ -975,6 +985,8 @@ function buildMission(seed, options) {
       shotsFired: 0,
       shotsHit: 0,
       aliensKilled: 0,
+      aliensCaptured: 0,
+      aliensFled: 0,
       totalAliens: alienSpawns.length,
       soldiersLost: 0,
       reactionShots: 0,

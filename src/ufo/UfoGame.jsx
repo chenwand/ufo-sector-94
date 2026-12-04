@@ -6,6 +6,8 @@ import {
   TU_COSTS,
   GRENADE_SPEC,
   FLARE_SPEC,
+  STUN_SPEC,
+  LOOT_TU_COST,
   getShotTuCost,
 } from './engine/constants';
 import { generateCrashSiteMission } from './engine/mapGenerator';
@@ -20,14 +22,19 @@ import { findPath } from './engine/pathfinding';
 import {
   resolveSingleShot,
   resolveExplosion,
+  applyStunAttack,
+  collectTileLoot,
   findReactionShooter,
   processEnvironmentTick,
 } from './engine/combat';
 import {
   applySquadMoraleEvent,
+  applyAlienMoraleEvent,
   evaluateTurnStartPanic,
+  evaluateAlienPanic,
   resolvePsiAttack,
   isOnDropshipRamp,
+  isAtMapEscapeEdge,
   adjustMorale,
 } from './engine/morale';
 import { planAlienAction } from './engine/ai';
@@ -218,10 +225,25 @@ export default function UfoGame({
       }
     }
 
+    let nearbyLoot = null;
+    if (sel) {
+      lootLoop: for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const lx = sel.x + dx;
+          const ly = sel.y + dy;
+          if (g.grid[ly]?.[lx]?.loot?.length > 0) {
+            nearbyLoot = { x: lx, y: ly, count: g.grid[ly][lx].loot.length };
+            break lootLoop;
+          }
+        }
+      }
+    }
+
     setHud({
       turn: g.turn,
       activeTeam: g.activeTeam,
       hasDropship: g.hasDropship !== false,
+      nearbyLoot,
       xcom: xcom.map((u) => ({ ...u })),
       selected: sel ? { ...sel } : null,
       visibleAliens: visibleAliens.map((a) => ({
@@ -404,6 +426,10 @@ export default function UfoGame({
             if (au.unit.team === 'alien') {
               sfx.playAlienDeath();
               applySquadMoraleEvent(g.units, 'alien_killed', au.unit);
+              const am = applyAlienMoraleEvent(g.units, 'alien_killed', au.unit);
+              if (am.leaderKilled) {
+                pushLog('🟣 Elo telepático quebrado! A moral dos alienígenas despencou!', 'hit');
+              }
             } else {
               sfx.playSoldierHurt();
               applySquadMoraleEvent(g.units, 'ally_killed', au.unit);
@@ -412,6 +438,8 @@ export default function UfoGame({
           } else {
             if (au.unit.team === 'xcom' && au.damage >= 18) {
               applySquadMoraleEvent(g.units, 'heavy_wound', au.unit);
+            } else if (au.unit.team === 'alien') {
+              applyAlienMoraleEvent(g.units, 'alien_wounded', au.unit);
             }
             pushLog(`${cur.label} atingiu ${au.unit.name} (-${au.damage} HP).`, 'hit');
           }
@@ -510,6 +538,10 @@ export default function UfoGame({
             if (hu.team === 'alien') {
               sfx.playAlienDeath();
               applySquadMoraleEvent(g.units, 'alien_killed', hu);
+              const am = applyAlienMoraleEvent(g.units, 'alien_killed', hu);
+              if (am.leaderKilled) {
+                pushLog('🟣 Elo telepático quebrado! A moral dos alienígenas despencou!', 'hit');
+              }
             } else {
               sfx.playSoldierHurt();
               applySquadMoraleEvent(g.units, 'ally_killed', hu);
@@ -524,7 +556,10 @@ export default function UfoGame({
             if (hu.team === 'xcom') {
               sfx.playSoldierHurt();
               if (shotRes.damage >= 18) applySquadMoraleEvent(g.units, 'heavy_wound', hu);
-            } else sfx.playHit();
+            } else {
+              sfx.playHit();
+              applyAlienMoraleEvent(g.units, 'alien_wounded', hu);
+            }
             addPopup(hu.x, hu.y, `-${shotRes.damage}`, hu.team === 'alien' ? '#ffe066' : '#ff6b6b');
             pushLog(`${shooter.name} acertou ${hu.name} (-${shotRes.damage} HP).`, hu.team === 'alien' ? 'hit' : 'danger');
           }
@@ -714,6 +749,53 @@ export default function UfoGame({
 
     for (const alien of aliens) {
       if (!alien.alive) continue;
+
+      // Alien Morale & Panic check (classic 1994 telepathic breakdown & fleeing!)
+      const alienPanic = evaluateAlienPanic(g.grid, g.units, alien, g.biome);
+      if (alienPanic) {
+        const isVis = g.grid[alien.y]?.[alien.x]?.visible;
+        if (alienPanic.type === 'freeze') {
+          if (isVis) addPopup(alien.x, alien.y, '😱 ALIEN EM PÂNICO!', '#a9e34b');
+          pushLog(`😱 ${alien.name} entrou em pânico e congelou!`, 'hit');
+          await sleep(240);
+          continue;
+        } else if (alienPanic.type === 'berserk' && alienPanic.target?.alive) {
+          setAlienBanner(`💢 ${alien.name.toUpperCase()} EM BERSERK!`);
+          if (isVis) addPopup(alien.x, alien.y, '💢 BERSERK!', '#ff922b');
+          pushLog(`💢 ${alien.name} entrou em BERSERK e disparou sem controle!`, 'danger');
+          await executeWeaponFire(alien, alienPanic.target.x, alienPanic.target.y, 'snap', false);
+          if (checkMissionEnd()) {
+            busyRef.current = false;
+            return;
+          }
+          continue;
+        } else if (alienPanic.type === 'flee') {
+          if (isVis) {
+            setAlienBanner(`🏃 ${alien.name.toUpperCase()} FUGINDO EM PÂNICO!`);
+            addPopup(alien.x, alien.y, '🏃 FUGINDO!', '#ffd43b');
+          }
+          pushLog(`🏃 ${alien.name} entrou em pânico e está fugindo!`, 'hit');
+          if (alienPanic.path?.length) {
+            await moveUnitAlongPath(alien, alienPanic.path, false);
+          }
+          if (alien.alive && isAtMapEscapeEdge(alien.x, alien.y, g.biome)) {
+            alien.alive = false;
+            alien.fled = true;
+            g.stats.aliensFled = (g.stats.aliensFled || 0) + 1;
+            addPopup(alien.x, alien.y, '🏃 ESCAPOU DO MAPA!', '#ffd43b');
+            pushLog(`🏃 ${alien.name} escapou em pânico do campo de batalha!`, 'hit');
+            recomputeVisibility(g.grid, g.units);
+            syncHud();
+            if (checkMissionEnd()) {
+              busyRef.current = false;
+              return;
+            }
+          }
+          await sleep(160);
+          continue;
+        }
+      }
+
       // Up to 2 actions per alien (e.g., shoot + reposition or move + shoot)
       for (let actIdx = 0; actIdx < 2; actIdx++) {
         if (!alien.alive) break;
@@ -727,7 +809,7 @@ export default function UfoGame({
             alien.tu = Math.max(0, alien.tu - 18);
             setAlienBanner('🟣 ATAQUE PSIÔNICO DETECTADO!');
             centerCameraOn(target.x, target.y);
-            sfx.playAlienSpotted();
+            sfx.playPsionic();
             fxRef.current.projectiles.push({
               from: { x: alien.x, y: alien.y },
               to: { x: target.x, y: target.y },
@@ -844,6 +926,7 @@ export default function UfoGame({
         if (ev.unit.alive && g.hasDropship && isOnDropshipRamp(g.grid, ev.unit.x, ev.unit.y)) {
           g.dropshipPanic = { unitId: ev.unit.id, unitName: ev.unit.name, turnsLeft: 1 };
           setDropshipPanic({ ...g.dropshipPanic });
+          sfx.playDropshipAlarm();
           addPopup(ev.unit.x, ev.unit.y, '🚨 LIGANDO FALCÃO-1!', '#ff4d4f');
           pushLog(
             `🚨 ALERTA! ${ev.unit.name} subiu no Falcão-1 em pânico e ligou as turbinas! Corte a ignição ou embarque em 1 turno!`,
@@ -853,6 +936,7 @@ export default function UfoGame({
       } else if (ev.type === 'dropship_ignition' && g.hasDropship) {
         g.dropshipPanic = { unitId: ev.unit.id, unitName: ev.unit.name, turnsLeft: 1 };
         setDropshipPanic({ ...g.dropshipPanic });
+        sfx.playDropshipAlarm();
         addPopup(ev.unit.x, ev.unit.y, '🚨 LIGANDO FALCÃO-1!', '#ff4d4f');
         pushLog(
           `🚨 ALERTA! ${ev.unit.name} está em pânico na cabine do Falcão-1 e ligou as turbinas! 1 turno para acalmar ou evacuar!`,
@@ -990,6 +1074,37 @@ export default function UfoGame({
     }
     executeDropshipEvacuation(false, '');
   }, [addPopup, executeDropshipEvacuation, phase, pushLog]);
+
+  const handlePickupLoot = useCallback(() => {
+    if (busyRef.current || phase !== 'player') return;
+    const g = gameRef.current;
+    if (!g) return;
+    const sel = g.units.find((u) => u.id === selectedIdRef.current && u.alive);
+    if (!sel) return;
+    if (sel.tu < LOOT_TU_COST) {
+      addPopup(sel.x, sel.y, `PRECISA ${LOOT_TU_COST} TU`, '#ff6b6b');
+      return;
+    }
+    let found = null;
+    searchLoot: for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const lx = sel.x + dx;
+        const ly = sel.y + dy;
+        if (g.grid[ly]?.[lx]?.loot?.length > 0) {
+          found = { x: lx, y: ly };
+          break searchLoot;
+        }
+      }
+    }
+    if (!found) return;
+    sel.tu -= LOOT_TU_COST;
+    const picked = collectTileLoot(g.grid, sel, found.x, found.y);
+    sfx.playPickup();
+    const summary = (picked || []).join(', ');
+    addPopup(sel.x, sel.y, `🎒 ${summary}`, '#ffd43b');
+    pushLog(`🎒 ${sel.name} recolheu do chão: ${summary}.`, 'hit');
+    syncHud();
+  }, [addPopup, phase, pushLog, syncHud]);
 
   // Update hover preview (A* path or Hit % reticle)
   const updateHoverPreview = useCallback((tileCoord) => {
@@ -1261,6 +1376,44 @@ export default function UfoGame({
         sfx.playHeal();
         addPopup(target.x, target.y, `+${healAmt} HP`, '#69db7c');
         pushLog(`${sel.name} aplicou Medikit em ${target.name} (+${healAmt} HP).`, 'hit');
+        setActionMode('move');
+        syncHud();
+        return;
+      }
+
+      // 5. STUN ROD MODE (Classic 1994 Live Alien Capture!)
+      if (mode === 'stun') {
+        if (sel.tu < STUN_SPEC.tuCost) {
+          addPopup(sel.x, sel.y, `PRECISA ${STUN_SPEC.tuCost} TU`, '#ff6b6b');
+          return;
+        }
+        const target = g.units.find(
+          (u) => u.team === 'alien' && u.alive && u.x === tx && u.y === ty && g.grid[ty][tx].visible
+        );
+        if (!target || Math.hypot(tx - sel.x, ty - sel.y) > STUN_SPEC.range) {
+          addPopup(tx, ty, 'APROXIME-SE DO ALIEN!', '#38bdf8');
+          return;
+        }
+        sel.tu -= STUN_SPEC.tuCost;
+        sfx.playStun();
+        hd2dRef.current?.spawnImpact(tx, ty, 'plasma');
+        fxRef.current.hitFlashes.set(target.id, performance.now());
+        const res = applyStunAttack(g.grid, sel, target, g.stats);
+        if (res.captured) {
+          fxRef.current.deathAnims.set(target.id, { start: performance.now() });
+          applySquadMoraleEvent(g.units, 'alien_killed', target);
+          applyAlienMoraleEvent(g.units, 'alien_killed', target);
+          addPopup(tx, ty, '⚡ CAPTURADO VIVO!', '#38bdf8');
+          pushLog(`⚡ ${sel.name} atordoou e CAPTUROU ${target.name} VIVO para interrogatório!`, 'victory');
+        } else {
+          addPopup(tx, ty, `⚡ STUN +${res.stunDmg} (${res.totalStun}/${target.hp})`, '#74c0fc');
+          pushLog(
+            `⚡ ${sel.name} aplicou choque em ${target.name} (${res.totalStun}/${target.hp} atordoamento).`,
+            'hit'
+          );
+        }
+        recomputeVisibility(g.grid, g.units);
+        checkMissionEnd();
         setActionMode('move');
         syncHud();
       }
@@ -1700,6 +1853,46 @@ export default function UfoGame({
           kills: u.kills || 0,
         })),
       stats: { ...g.stats },
+      aliensCaptured: g.stats.aliensCaptured || 0,
+      aliensFled: g.stats.aliensFled || 0,
+      capturedAliens: g.units
+        .filter((u) => u.team === 'alien' && u.captured)
+        .map((u) => ({
+          species: u.species || 'sectoid',
+          name: u.name,
+          isLeader: Boolean(u.isLeader),
+        })),
+      recoveredLoot:
+        phase === 'victory'
+          ? g.units
+              .filter((u) => u.team === 'alien' && !u.alive && !u.fled)
+              .slice(0, 4)
+              .map((u) =>
+                u.species === 'chryssalid'
+                  ? {
+                      itemId: 'chitin_carapace',
+                      name: 'Carapaça Carmesim Intacta',
+                      sellValue: 110,
+                      alloyYield: 2,
+                      isotopeYield: 1,
+                    }
+                  : u.weaponId === 'plasma_rifle' || u.weaponId === 'heavy_plasma'
+                  ? {
+                      itemId: u.weaponId,
+                      name: 'Rifle de Plasma Capturado',
+                      sellValue: 95,
+                      alloyYield: 2,
+                      isotopeYield: 1,
+                    }
+                  : {
+                      itemId: 'plasma_pistol',
+                      name: 'Pistola de Plasma Capturada',
+                      sellValue: 65,
+                      alloyYield: 1,
+                      isotopeYield: 1,
+                    }
+              )
+          : [],
     });
   };
 
@@ -1938,6 +2131,8 @@ export default function UfoGame({
                   ? 'Sinalizador'
                   : actionMode === 'medikit'
                   ? 'Medikit'
+                  : actionMode === 'stun'
+                  ? 'Bastão Atordoador'
                   : actionMode.toUpperCase()}
               </strong>{' '}
               · Selecione o alvo
@@ -2039,6 +2234,7 @@ export default function UfoGame({
         onReload={handleReload}
         onToggleKneel={handleToggleKneel}
         onCycleReserve={handleCycleReserve}
+        onPickupLoot={handlePickupLoot}
         onNextSoldier={handleNextSoldier}
         onEndTurn={handleEndTurn}
       />

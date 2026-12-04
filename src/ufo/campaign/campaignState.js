@@ -74,6 +74,12 @@ export function createNewCampaign(difficulty = 'classic') {
     pendingDilemmaId: null,
     roster,
     memorial: [],
+    containment: {
+      reinforced: false,
+      prisoners: [], // { id, species, name, danger, capturedDay }
+    },
+    capturedLoot: [], // { id, itemId, name, sellValue, alloyYield, isotopeYield }
+    lastBreakoutEvent: null,
     recruitCursor: 0,
     hqLog: [
       'OUT 1994 — Divisão S-94 ativada. Contato aéreo hostil detectado sobre as Fazendas do Oeste!',
@@ -202,6 +208,48 @@ export function advanceRadarScan(prev) {
   advanceResearchPoints(c, 1);
   c.signalMeter = Math.min(100, c.signalMeter + 4);
 
+  // Containment Cell passive study bonus + Alien Breakout Risk Check!
+  if (!c.containment) c.containment = { reinforced: false, prisoners: [] };
+  if (c.containment.prisoners.length > 0) {
+    // Studying live prisoners passively accelerates active research by +1 cycle!
+    advanceResearchPoints(c, 1);
+    const sorted = [...c.containment.prisoners].sort((a, b) => (b.danger || 10) - (a.danger || 10));
+    const top = sorted[0];
+    const chance = (c.containment.reinforced ? 0.5 : 1.0) * ((top.danger || 12) / 100);
+    if (Math.random() < chance) {
+      // CONTAINMENT BREACH!
+      c.containment.prisoners = c.containment.prisoners.filter((p) => p.id !== top.id);
+      const isHeavy = top.species === 'muton' || top.species === 'chryssalid';
+      const damages = [];
+      if (isHeavy) {
+        const victim = c.roster.find((r) => r.status === 'ready');
+        if (victim) {
+          victim.status = 'wounded';
+          victim.woundedMissions = 2;
+          damages.push(`${victim.name} ferido gravemente (Enfermaria 2d)`);
+        }
+        c.interceptor.hp = Math.max(25, c.interceptor.hp - 30);
+        c.interceptor.repairCycles = Math.max(c.interceptor.repairCycles || 0, 1);
+        damages.push('Águia-1 avariado no Hangar (-30% casco)');
+      } else {
+        const lostFunds = Math.min(c.resources.funds, 75);
+        c.resources.funds -= lostFunds;
+        damages.push(`Sabotagem no Laboratório (-$${lostFunds} em equipamentos)`);
+      }
+      const summary = damages.join(' · ');
+      c.lastBreakoutEvent = {
+        species: top.species,
+        name: top.name,
+        severity: isHeavy ? 'critical' : 'warning',
+        damageSummary: summary,
+        day: c.day,
+      };
+      c.hqLog.unshift(
+        `🚨 FUGA DA CONTENÇÃO! ${top.name} rompeu a cela na Base S-94 antes de ser abatido! (${summary})`
+      );
+    }
+  }
+
   // Spawn an aerial UFO if fewer than 2 non-final contacts exist (progressive ship variety!)
   const regularContacts = c.contacts.filter((ct) => ct.kind !== 'final_bunker');
   if (regularContacts.length < 2) {
@@ -325,10 +373,26 @@ export function applyBattleResult(prev, contact, battleResult) {
     member.missions += 1;
     member.kills += sRes.kills || 0;
 
-    // Promotions!
-    if (member.kills >= 6) member.rank = 'TEN';
-    else if (member.kills >= 3 && member.rank === 'PVT') member.rank = 'CPL';
-    else if (member.kills >= 4 && member.rank === 'CPL') member.rank = 'SGT';
+    // Classic 1994 Promotions with permanent veteran stat bonuses!
+    const RANK_LADDER = ['PVT', 'CPL', 'SGT', 'TEN', 'CAP'];
+    const curRankIdx = Math.max(0, RANK_LADDER.indexOf(member.rank || 'PVT'));
+    let targetRankIdx = curRankIdx;
+    if (member.kills >= 12 || member.missions >= 6) targetRankIdx = Math.max(targetRankIdx, 4);
+    else if (member.kills >= 7 || member.missions >= 4) targetRankIdx = Math.max(targetRankIdx, 3);
+    else if (member.kills >= 4 || member.missions >= 2) targetRankIdx = Math.max(targetRankIdx, 2);
+    else if (member.kills >= 2 || member.missions >= 1) targetRankIdx = Math.max(targetRankIdx, 1);
+
+    if (sRes.alive && targetRankIdx > curRankIdx) {
+      const stepsUp = targetRankIdx - curRankIdx;
+      member.rank = RANK_LADDER[targetRankIdx];
+      member.accuracy = Math.min(95, (member.accuracy || 66) + stepsUp * 3);
+      member.maxTu = Math.min(82, (member.maxTu || 60) + stepsUp * 2);
+      member.maxHp = (member.maxHp || 58) + stepsUp * 3;
+      member.bravery = Math.min(98, (member.bravery || 68) + stepsUp * 5);
+      c.hqLog.unshift(
+        `🎖️ PROMOÇÃO: ${member.name} promovido a [${member.rank}] (+${stepsUp * 3} Mira, +${stepsUp * 5} Coragem, +${stepsUp * 2} TU)!`
+      );
+    }
 
     if (!sRes.alive) {
       if (c.difficulty === 'classic') {
@@ -389,6 +453,51 @@ export function applyBattleResult(prev, contact, battleResult) {
     }
 
     advanceResearchPoints(c, 1);
+
+    // Live Alien Capture -> transfer into Base S-94 Containment Cell!
+    if (!c.containment) c.containment = { reinforced: false, prisoners: [] };
+    if (!Array.isArray(c.capturedLoot)) c.capturedLoot = [];
+
+    const DANGER_BY_SPECIES = {
+      sectoid: 10,
+      floater: 14,
+      sectoid_leader: 18,
+      muton: 24,
+      chryssalid: 34,
+    };
+    const capList = Array.isArray(battleResult.capturedAliens) ? battleResult.capturedAliens : [];
+    for (let i = 0; i < capList.length; i++) {
+      const ca = capList[i];
+      c.containment.prisoners.push({
+        id: `pris_${Date.now()}_${i}`,
+        species: ca.species || 'sectoid',
+        name: ca.name || 'Alienígena',
+        danger: DANGER_BY_SPECIES[ca.species] || 12,
+        capturedDay: c.day,
+      });
+    }
+
+    const lootList = Array.isArray(battleResult.recoveredLoot) ? battleResult.recoveredLoot : [];
+    for (let i = 0; i < lootList.length; i++) {
+      const it = lootList[i];
+      c.capturedLoot.push({
+        id: `loot_${Date.now()}_${i}`,
+        ...it,
+      });
+    }
+    if (lootList.length > 0) {
+      c.hqLog.unshift(`📦 Depósito: ${lootList.length} espólio(s) alienígena(s) armazenado(s) na Oficina.`);
+    }
+
+    const capturedCount = battleResult.aliensCaptured || capList.length || 0;
+    if (capturedCount > 0) {
+      const bonusFunds = capturedCount * 120;
+      c.resources.funds += bonusFunds;
+      advanceResearchPoints(c, capturedCount * 2);
+      c.hqLog.unshift(
+        `⚡ CONTENÇÃO: ${capturedCount} alienígena(s) capturado(s) VIVO(S) e trancado(s) na Cela S-94! (+${capturedCount * 2} ciclos pesquisa, +$${bonusFunds})`
+      );
+    }
 
     if (isFinal) {
       c.ending = c.truthScore >= c.silenceScore ? 'truth' : 'silence';
@@ -550,6 +659,19 @@ export function recruitSoldier(prev) {
   return c;
 }
 
+export function renameSoldier(prev, soldierId, newName) {
+  const clean = String(newName || '').trim().slice(0, 26);
+  if (!clean) return prev;
+  const c = clone(prev);
+  const member = c.roster.find((r) => r.id === soldierId);
+  if (!member) return prev;
+  const oldName = member.name;
+  member.name = clean;
+  c.hqLog.unshift(`✎ Quartel: ${oldName} renomeado para ${clean}.`);
+  saveCampaign(c);
+  return c;
+}
+
 export function resolveDilemma(prev, dilemmaId, choiceId) {
   const c = clone(prev);
   const dil = DILEMMAS.find((d) => d.id === dilemmaId);
@@ -568,6 +690,63 @@ export function resolveDilemma(prev, dilemmaId, choiceId) {
   c.resolvedDilemmas.push(dilemmaId);
   c.pendingDilemmaId = null;
   c.hqLog.unshift(`📂 DECISÃO TOMADA: "${ch.label}" (${ch.effectText})`);
+  saveCampaign(c);
+  return c;
+}
+
+export function interrogatePrisoner(prev, prisonerId) {
+  const c = clone(prev);
+  if (!c.containment?.prisoners) return c;
+  const idx = c.containment.prisoners.findIndex((p) => p.id === prisonerId);
+  if (idx < 0) return c;
+  const pris = c.containment.prisoners[idx];
+  c.containment.prisoners.splice(idx, 1);
+  const researchGain = pris.species === 'sectoid_leader' || pris.species === 'chryssalid' ? 3 : 2;
+  const fundsGain = pris.species === 'chryssalid' ? 160 : 100;
+  c.resources.funds += fundsGain;
+  advanceResearchPoints(c, researchGain);
+  c.hqLog.unshift(
+    `🧪 INTERROGATÓRIO: Dra. Helena extraiu dados de ${pris.name} (+${researchGain} ciclos pesquisa, +$${fundsGain}) e transferiu o espécime.`
+  );
+  saveCampaign(c);
+  return c;
+}
+
+export function reinforceContainment(prev) {
+  const c = clone(prev);
+  if (!c.containment) c.containment = { reinforced: false, prisoners: [] };
+  if (c.containment.reinforced || c.resources.funds < 80) return c;
+  c.resources.funds -= 80;
+  c.containment.reinforced = true;
+  c.hqLog.unshift('🛡️ CONTENÇÃO REFORÇADA: Campo de força duplo instalado na Cela S-94 (-50% risco de fuga)!');
+  saveCampaign(c);
+  return c;
+}
+
+export function processLootItem(prev, lootId, action = 'sell') {
+  const c = clone(prev);
+  if (!Array.isArray(c.capturedLoot)) return c;
+  const idx = c.capturedLoot.findIndex((x) => x.id === lootId);
+  if (idx < 0) return c;
+  const item = c.capturedLoot[idx];
+  c.capturedLoot.splice(idx, 1);
+  if (action === 'salvage') {
+    c.resources.alloys += item.alloyYield || 1;
+    c.resources.isotope += item.isotopeYield || 1;
+    c.hqLog.unshift(
+      `🔩 DESMONTE: ${item.name} desmontado (+${item.alloyYield || 1} Ligas, +${item.isotopeYield || 1} Isótopo-115).`
+    );
+  } else {
+    c.resources.funds += item.sellValue || 70;
+    c.hqLog.unshift(`💰 VENDA: ${item.name} vendido ao Conselho Secreto (+$${item.sellValue || 70}).`);
+  }
+  saveCampaign(c);
+  return c;
+}
+
+export function dismissBreakoutEvent(prev) {
+  const c = clone(prev);
+  c.lastBreakoutEvent = null;
   saveCampaign(c);
   return c;
 }
