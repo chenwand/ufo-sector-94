@@ -300,8 +300,17 @@ export class HD2DMaterialLibrary {
     this.textureLoader = new THREE.TextureLoader();
     this.treeTexture = createTreeBillboardTexture();
 
-    // Preload all 5 animation frames (idle, walk1, walk2, kneel, shoot) for all 6 units
-    const spriteKeys = ['sol_1', 'sol_2', 'sol_3', 'sol_4', 'sectoid', 'sectoid_leader'];
+    // Preload all 5 animation frames (idle, walk1, walk2, kneel, shoot) for all 8 units
+    const spriteKeys = [
+      'sol_1',
+      'sol_2',
+      'sol_3',
+      'sol_4',
+      'sectoid',
+      'sectoid_leader',
+      'muton',
+      'floater',
+    ];
     const poses = ['idle', 'walk1', 'walk2', 'kneel', 'shoot'];
     for (const sk of spriteKeys) {
       for (const pose of poses) {
@@ -408,9 +417,7 @@ export class HD2DMaterialLibrary {
     const spriteKey =
       unit.team === 'xcom'
         ? unit.portraitId || unit.id
-        : unit.isLeader
-        ? 'sectoid_leader'
-        : 'sectoid';
+        : unit.species || (unit.isLeader ? 'sectoid_leader' : 'sectoid');
     return this._loadUnitTexture(spriteKey, pose);
   }
 

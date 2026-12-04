@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import Icon from './Icon';
 import { assetUrl } from '../renderer/artManifest';
 import './UiKit.css';
@@ -25,11 +25,82 @@ export default function TacticalHud({
   onNextSoldier,
   onEndTurn,
 }) {
+  const [mobileExpanded, setMobileExpanded] = useState(false);
   const sel = hud?.selected;
   const selWeapon = sel ? WEAPONS[sel.weaponId] : null;
 
   return (
-    <footer className="ufo-hud">
+    <footer className={`ufo-hud ${mobileExpanded ? 'mobile-open' : 'mobile-compact'}`}>
+      {/* Mobile / iPhone 1-Row Quick Action Dock (hidden on desktop) */}
+      {sel && selWeapon && (
+        <div className="mobile-quick-bar">
+          <button
+            className="mq-sol-btn"
+            onClick={onNextSoldier}
+            disabled={phase !== 'player'}
+            title="Trocar soldado"
+          >
+            <img src={assetUrl(`ufo-art/${sel.portraitId || sel.id}.jpg`)} alt={sel.name} />
+            <div className="mq-bars">
+              <span>{sel.name.split(' ')[1] || sel.name}</span>
+              <small>
+                HP {sel.hp} • TU {sel.tu}
+              </small>
+            </div>
+          </button>
+
+          <button
+            className={`retro-btn fire mq-btn ${actionMode === 'snap' ? 'selected' : ''}`}
+            disabled={
+              phase !== 'player' ||
+              sel.tu < getShotTuCost(sel, 'snap') ||
+              (!selWeapon.infiniteAmmo && sel.ammo <= 0)
+            }
+            onClick={() => onSetActionMode(actionMode === 'snap' ? 'move' : 'snap')}
+          >
+            <Icon name="snap" size={16} />
+            <span>SNAP</span>
+          </button>
+
+          <button
+            className={`retro-btn fire mq-btn ${actionMode === 'aimed' ? 'selected' : ''}`}
+            disabled={
+              phase !== 'player' ||
+              sel.tu < getShotTuCost(sel, 'aimed') ||
+              (!selWeapon.infiniteAmmo && sel.ammo <= 0)
+            }
+            onClick={() => onSetActionMode(actionMode === 'aimed' ? 'move' : 'aimed')}
+          >
+            <Icon name="aimed" size={16} />
+            <span>MIRA</span>
+          </button>
+
+          <button
+            className={`retro-btn explosive mq-btn ${actionMode === 'grenade' ? 'selected' : ''}`}
+            disabled={phase !== 'player' || sel.grenades <= 0 || sel.tu < GRENADE_SPEC.tuCost}
+            onClick={() => onSetActionMode(actionMode === 'grenade' ? 'move' : 'grenade')}
+          >
+            <Icon name="grenade" size={16} />
+            <span>({sel.grenades})</span>
+          </button>
+
+          <button
+            className="retro-btn end-turn mq-btn"
+            disabled={phase !== 'player'}
+            onClick={onEndTurn}
+          >
+            <Icon name="endturn" size={16} />
+            <span>FIM</span>
+          </button>
+
+          <button
+            className="retro-btn mq-btn"
+            onClick={() => setMobileExpanded((v) => !v)}
+          >
+            <span>{mobileExpanded ? '▼' : '▲'}</span>
+          </button>
+        </div>
+      )}
       {/* LEFT: SQUAD ROSTER + SELECTED SOLDIER STATS */}
       <div className="hud-panel hud-squad">
         <div className="squad-tabs">

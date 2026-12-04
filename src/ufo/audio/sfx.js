@@ -25,6 +25,13 @@ class TacticalAudioEngine {
     this.customOverrides = new Map();
   }
 
+  unlock() {
+    const ctx = this.ensureCtx();
+    if (ctx && ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+  }
+
   registerOverride(name, audioUrl) {
     this.customOverrides.set(name, audioUrl);
   }

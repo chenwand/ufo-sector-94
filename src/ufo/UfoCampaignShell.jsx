@@ -33,14 +33,18 @@ export default function UfoCampaignShell({ onSwitchGame }) {
   const [musicEnabled, setMusicEnabled] = useState(true);
   const [muted, setMuted] = useState(false);
 
-  // Clean up audio when switching away to Super Astro World or unmounting
-  useEffect(
-    () => () => {
+  // Unlock iOS Safari Web Audio on first user touch + clean up on unmount
+  useEffect(() => {
+    const unlockAudio = () => {
+      sfx.unlock();
+    };
+    window.addEventListener('touchstart', unlockAudio, { passive: true, once: true });
+    return () => {
+      window.removeEventListener('touchstart', unlockAudio);
       music.stop();
       sfx.stopAmbience();
-    },
-    []
-  );
+    };
+  }, []);
 
   const handleToggleMusic = useCallback(() => {
     setMusicEnabled((prev) => {

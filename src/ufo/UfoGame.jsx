@@ -96,6 +96,7 @@ export default function UfoGame({
   const busyRef = useRef(false);
   const dragRef = useRef({ active: false, moved: false, lastX: 0, lastY: 0, button: 0 });
   const touchRef = useRef({ mode: 'none', moved: false, startX: 0, startY: 0, lastX: 0, lastY: 0, pinchDist: 0 });
+  const lastTouchTimeRef = useRef(0);
   const keysRef = useRef(new Set());
   const fxRef = useRef({
     movingUnit: null,
@@ -117,7 +118,10 @@ export default function UfoGame({
   const [localMusicEnabled, setLocalMusicEnabled] = useState(true);
   const muted = sharedMuted !== null ? sharedMuted : localMuted;
   const musicEnabled = sharedMusicEnabled !== null ? sharedMusicEnabled : localMusicEnabled;
-  const [radarVisible, setRadarVisible] = useState(true);
+  const [radarVisible, setRadarVisible] = useState(
+    () => (typeof window !== 'undefined' ? window.innerWidth > 820 : true)
+  );
+  const [touchConfirm, setTouchConfirm] = useState(null); // { x, y, label } for iPhone 2-tap confirm bar
   const [viewMode, setViewModeState] = useState('hd2d'); // 'hd2d' | '2d'
   const [crtEnabled, setCrtEnabled] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
@@ -214,6 +218,7 @@ export default function UfoGame({
     setActionModeState(mode);
     previewPathRef.current = null;
     hitPreviewRef.current = null;
+    setTouchConfirm(null);
   }, []);
 
   const selectSoldier = useCallback(
@@ -1163,6 +1168,7 @@ export default function UfoGame({
   };
 
   const onMouseDown = (e) => {
+    if (performance.now() - lastTouchTimeRef.current < 650) return; // Ignore iOS synthetic ghost mouse events
     if (e.button === 1 || e.button === 2) {
       dragRef.current = {
         active: true,
@@ -1175,6 +1181,7 @@ export default function UfoGame({
   };
 
   const onMouseMove = (e) => {
+    if (performance.now() - lastTouchTimeRef.current < 650) return;
     if (dragRef.current.active) {
       const dx = e.clientX - dragRef.current.lastX;
       const dy = e.clientY - dragRef.current.lastY;
@@ -1199,6 +1206,7 @@ export default function UfoGame({
   };
 
   const onMouseUp = (e) => {
+    if (performance.now() - lastTouchTimeRef.current < 650) return;
     if (dragRef.current.active) {
       const wasRightClick = dragRef.current.button === 2 && !dragRef.current.moved;
       dragRef.current.active = false;
@@ -1243,6 +1251,7 @@ export default function UfoGame({
 
   // Mobile Touch Controls: 1-finger pan, 2-finger pinch zoom, and 2-tap confirm (preview -> confirm)!
   const onTouchStart = (e) => {
+    lastTouchTimeRef.current = performance.now();
     if (e.touches.length === 1) {
       const t = e.touches[0];
       touchRef.current = {
@@ -1305,6 +1314,7 @@ export default function UfoGame({
   };
 
   const onTouchEnd = (e) => {
+    lastTouchTimeRef.current = performance.now();
     if (touchRef.current.mode === 'pan' && !touchRef.current.moved && e.changedTouches.length > 0) {
       const t = e.changedTouches[0];
       const tile = getCanvasTile({ clientX: t.clientX, clientY: t.clientY });
@@ -1318,9 +1328,22 @@ export default function UfoGame({
         if (tappedSoldier || (prev && prev.x === tile.x && prev.y === tile.y)) {
           handleTileClick(tile.x, tile.y);
           hoveredTileRef.current = null;
+          setTouchConfirm(null);
         } else {
           hoveredTileRef.current = tile;
           updateHoverPreview(tile);
+          const mode = actionModeRef.current;
+          let label = `CONFIRMAR (${tile.x},${tile.y})`;
+          if (mode === 'move') {
+            const p = previewPathRef.current;
+            label = p?.totalTu ? `MOVER (${p.totalTu} TU)` : 'INTERAGIR / MOVER';
+          } else if (mode === 'snap' || mode === 'aimed' || mode === 'auto') {
+            const hp = hitPreviewRef.current;
+            label = hp ? `${mode.toUpperCase()} (${hp.chance}%)` : `ATIRAR (${mode.toUpperCase()})`;
+          } else if (mode === 'grenade') label = 'LANÇAR GRANADA';
+          else if (mode === 'flare') label = 'LANÇAR FLARE';
+          else if (mode === 'medikit') label = 'APLICAR MEDIKIT';
+          setTouchConfirm({ x: tile.x, y: tile.y, label });
           sfx.playUiClick();
         }
       }
@@ -1504,7 +1527,36 @@ export default function UfoGame({
         {/* Active Aim Mode Indicator */}
         {phase === 'player' && actionMode !== 'move' && (
           <div className="aim-banner">
-            MODO ATIVO: <strong>{actionMode.toUpperCase()}</strong> — Clique no alvo ou botão direito / ESC para cancelar
+            MODO ATIVO: <strong>{actionMode.toUpperCase()}</strong> — Toque no alvo (2x) ou ESC para cancelar
+          </div>
+        )}
+
+        {/* iPhone / Touch 2-Tap Confirmation Floating Pill */}
+        {phase === 'player' && touchConfirm && (
+          <div className="touch-confirm-bar">
+            <button
+              className="retro-btn launch-btn touch-ok-btn"
+              onClick={() => {
+                const { x, y } = touchConfirm;
+                setTouchConfirm(null);
+                hoveredTileRef.current = null;
+                handleTileClick(x, y);
+              }}
+            >
+              ✓ {touchConfirm.label}
+            </button>
+            <button
+              className="retro-btn touch-cancel-btn"
+              onClick={() => {
+                setTouchConfirm(null);
+                hoveredTileRef.current = null;
+                previewPathRef.current = null;
+                hitPreviewRef.current = null;
+                sfx.playUiClick();
+              }}
+            >
+              ✕
+            </button>
           </div>
         )}
 

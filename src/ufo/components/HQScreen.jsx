@@ -792,8 +792,20 @@ export default function HQScreen({
       {campaign.ending && ENDINGS[campaign.ending] && (
         <div className="ufo-modal-backdrop">
           <div className="ufo-modal" style={{ borderColor: ENDINGS[campaign.ending].accent }}>
-            <div className="modal-tag" style={{ color: ENDINGS[campaign.ending].accent }}>
-              {ENDINGS[campaign.ending].tag}
+            <div className="briefing-hero">
+              <img
+                src={assetUrl(
+                  campaign.ending === 'truth'
+                    ? 'ufo-art/ending_truth.jpg'
+                    : campaign.ending === 'silence'
+                    ? 'ufo-art/ending_silence.jpg'
+                    : 'ufo-art/ending_defeat.jpg'
+                )}
+                alt={ENDINGS[campaign.ending].title}
+              />
+              <div className="briefing-hero-tag" style={{ color: ENDINGS[campaign.ending].accent }}>
+                {ENDINGS[campaign.ending].tag}
+              </div>
             </div>
             <h2>{ENDINGS[campaign.ending].title}</h2>
             <p>{ENDINGS[campaign.ending].text}</p>

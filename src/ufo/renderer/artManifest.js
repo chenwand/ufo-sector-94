@@ -23,8 +23,13 @@ export const ART_MANIFEST = {
     mercer: true, // /ufo-art/officer_mercer.jpg
   },
   covers: {
-    title: false, // /ufo-art/cover_title.jpg (queued for next quota cycle)
-    hangar: false, // /ufo-art/hangar_aguia.jpg (queued for next quota cycle)
-    bunker: false, // /ufo-art/briefing_bunker.jpg (queued for next quota cycle)
+    title: true, // /ufo-art/cover_title.jpg
+    hangar: true, // /ufo-art/hangar_aguia.jpg
+    bunker: true, // /ufo-art/briefing_bunker.jpg
+  },
+  endings: {
+    truth: true, // /ufo-art/ending_truth.jpg
+    silence: true, // /ufo-art/ending_silence.jpg
+    defeat: true, // /ufo-art/ending_defeat.jpg
   },
 };

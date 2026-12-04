@@ -15,7 +15,7 @@ const hdSpriteCache = {};
 const propSpriteCache = {};
 let falcaoSpriteImg = null;
 if (typeof Image !== 'undefined') {
-  for (const key of ['sol_1', 'sol_2', 'sol_3', 'sol_4', 'sectoid', 'sectoid_leader']) {
+  for (const key of ['sol_1', 'sol_2', 'sol_3', 'sol_4', 'sectoid', 'sectoid_leader', 'muton', 'floater']) {
     for (const pose of ['idle', 'walk1', 'walk2', 'kneel', 'shoot']) {
       const img = new Image();
       const file = pose === 'idle' ? `${key}.png` : `${key}_${pose}.png`;
@@ -40,9 +40,7 @@ function getHdSprite(unit, pose = 'idle') {
   const key =
     unit.team === 'xcom'
       ? unit.portraitId || unit.id
-      : unit.isLeader
-      ? 'sectoid_leader'
-      : 'sectoid';
+      : unit.species || (unit.isLeader ? 'sectoid_leader' : 'sectoid');
   const img = hdSpriteCache[`${key}_${pose}`] || hdSpriteCache[`${key}_idle`];
   return img && img.complete && img.naturalWidth > 0 ? img : null;
 }

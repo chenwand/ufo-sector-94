@@ -683,21 +683,55 @@ function buildMission(seed, options) {
   }
 
   alienSpawns.forEach((sp, i) => {
-    const weaponId = sp.isLeader ? 'plasma_rifle' : 'plasma_pistol';
+    // Mix in Act 2/3 Mutons & Floaters on medium/large UFOs or non-farm biomes!
+    let species = sp.isLeader ? 'sectoid_leader' : 'sectoid';
+    let displayName = sp.name;
+    let role = sp.isLeader ? 'Comandante OVNI' : 'Infantaria Alien';
+    let rank = sp.isLeader ? 'LDR' : 'SCT';
+    let weaponId = sp.isLeader ? 'plasma_rifle' : 'plasma_pistol';
+    let baseHp = sp.isLeader ? 54 : 38;
+    let maxTu = sp.isLeader ? 60 : 54;
+    let accuracy = sp.isLeader ? 66 : 56;
+    let reactions = sp.isLeader ? 56 : 46;
+
+    const allowHeavyAliens = ufoClass !== 'small' || biome !== 'farm_night';
+    if (!sp.isLeader && allowHeavyAliens) {
+      if (i % 3 === 1) {
+        species = 'muton';
+        displayName = 'Muton Bruto';
+        role = 'Infantaria Pesada Alien';
+        rank = 'MTN';
+        weaponId = 'plasma_rifle';
+        baseHp = 74;
+        maxTu = 52;
+        accuracy = 60;
+        reactions = 44;
+      } else if (i % 3 === 2) {
+        species = 'floater';
+        displayName = 'Floater Ciborgue';
+        role = 'Batedor Flutuante';
+        rank = 'FLT';
+        weaponId = 'plasma_rifle';
+        baseHp = 46;
+        maxTu = 64;
+        accuracy = 58;
+        reactions = 52;
+      }
+    }
+
     const weapon = WEAPONS[weaponId];
-    const baseHp = sp.isLeader ? 54 : 38;
     const bonusHp = missionKind === 'final_bunker' ? 10 : missionKind === 'landed_ufo' ? 5 : 0;
     const maxHp = baseHp + bonusHp;
     const startHp =
       missionKind === 'crash_site' && fromInterception && !sp.isLeader && i % 2 === 1
         ? Math.round(maxHp * 0.78)
         : maxHp;
-    const maxTu = sp.isLeader ? 60 : 54;
     units.push({
       id: `alien_${i + 1}`,
-      name: sp.name,
-      rank: sp.isLeader ? 'LDR' : 'SCT',
-      role: sp.isLeader ? 'Comandante OVNI' : 'Infantaria Alien',
+      name: displayName,
+      rank,
+      role,
+      species,
       team: 'alien',
       isLeader: sp.isLeader,
       x: sp.x,
@@ -707,8 +741,8 @@ function buildMission(seed, options) {
       maxHp,
       tu: maxTu,
       maxTu,
-      accuracy: sp.isLeader ? 66 : 56,
-      reactions: sp.isLeader ? 56 : 46,
+      accuracy,
+      reactions,
       weaponId,
       ammo: weapon.maxAmmo,
       grenades: 0,
