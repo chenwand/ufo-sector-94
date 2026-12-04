@@ -26,6 +26,31 @@ export const ART_MANIFEST = {
     title: true, // /ufo-art/cover_title.jpg
     hangar: true, // /ufo-art/hangar_aguia.jpg
     bunker: true, // /ufo-art/briefing_bunker.jpg
+    dam: true, // /ufo-art/briefing_dam.jpg
+  },
+  base: {
+    overview: true, // /ufo-art/base_overview.jpg
+    hangar: true, // /ufo-art/base_hangar.jpg
+    research: true, // /ufo-art/base_research.jpg
+    barracks: true, // /ufo-art/base_barracks.jpg
+    sectorMap: true, // /ufo-art/sector94_map.jpg
+  },
+  weapons: {
+    rifle: true, // /ufo-art/wpn_rifle.jpg
+    laser: true, // /ufo-art/wpn_laser.jpg
+    heavy: true, // /ufo-art/wpn_heavy.jpg
+    grenade: true, // /ufo-art/eq_grenade.jpg
+    flare: true, // /ufo-art/eq_flare.jpg
+    medikit: true, // /ufo-art/eq_medikit.jpg
+  },
+  ufos: {
+    scout: true, // /ufo-art/ufo_scout.jpg
+    harvester: true, // /ufo-art/ufo_harvester.jpg
+    heavy_transport: true, // /ufo-art/ufo_heavy_transport.jpg
+  },
+  dilemmas: {
+    dilemma_blackout_choice: true, // /ufo-art/dilemma_blackout_choice.jpg
+    dilemma_1962_secret: true, // /ufo-art/dilemma_1962_secret.jpg
   },
   endings: {
     truth: true, // /ufo-art/ending_truth.jpg

@@ -146,17 +146,18 @@ export class HD2DRenderer {
     this.hemiLight = new THREE.HemisphereLight(0x88b0eb, 0x162233, 0.85);
     this.scene.add(this.hemiLight);
 
-    // Directional Moonlight casting crisp real 3D shadows across the farm
+    // Directional Moonlight casting crisp real 3D shadows across the 28x28 tactical map
+    const halfMap = MAP_SIZE / 2;
     this.moonLight = new THREE.DirectionalLight(0xb2d4ff, 1.55);
-    this.moonLight.position.set(6, 22, 24);
-    this.moonLight.target.position.set(11, 0, 11);
+    this.moonLight.position.set(halfMap - 6, 26, halfMap + 14);
+    this.moonLight.target.position.set(halfMap, 0, halfMap);
     this.moonLight.castShadow = true;
     const shadowRes = this.isMobile ? 1024 : 2048;
     this.moonLight.shadow.mapSize.width = shadowRes;
     this.moonLight.shadow.mapSize.height = shadowRes;
     this.moonLight.shadow.camera.near = 2;
-    this.moonLight.shadow.camera.far = 65;
-    const d = 17;
+    this.moonLight.shadow.camera.far = 75;
+    const d = halfMap + 8;
     this.moonLight.shadow.camera.left = -d;
     this.moonLight.shadow.camera.right = d;
     this.moonLight.shadow.camera.top = d;
@@ -166,8 +167,8 @@ export class HD2DRenderer {
     this.scene.add(this.moonLight.target);
 
     // Skyranger LZ Warm Amber Landing Beacon (warm vs cool HD-2D contrast!)
-    this.lzLight = new THREE.PointLight(0xffaa38, 4.5, 9.5, 1.5);
-    this.lzLight.position.set(3, 1.8, 18);
+    this.lzLight = new THREE.PointLight(0xffaa38, 4.8, 11.5, 1.45);
+    this.lzLight.position.set(3.5, 2.2, MAP_SIZE - 4.2);
     this.scene.add(this.lzLight);
 
     // Crashed UFO Power Core Intense Emerald Glow
@@ -205,17 +206,17 @@ export class HD2DRenderer {
     }
   }
 
-  // Iconic 1994 X-COM Skyranger / Falcão-1 VTOL Dropship parked on SW LZ edge!
+  // Iconic 1994 X-COM Skyranger / Falcão-1 VTOL Dropship parked on SW LZ edge (full troop-transport scale!)
   setupDropship() {
     const spriteMat = this.mats.getDropshipSpriteMaterial();
     if (spriteMat) {
       const grp = new THREE.Group();
-      const plane = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 3.3), spriteMat);
-      plane.position.y = 1.55;
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 5.1), spriteMat);
+      plane.position.y = 2.35;
       plane.castShadow = true;
       plane.receiveShadow = true;
       grp.add(plane);
-      grp.position.set(0.5, 0, 19.3);
+      grp.position.set(0.8, 0, MAP_SIZE - 2.6);
       this.dropshipBillboard = plane;
       this.dropshipGroup = grp;
       this.scene.add(grp);

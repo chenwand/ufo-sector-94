@@ -826,6 +826,74 @@
   border-bottom: 1px solid var(--ui-border) !important;
   gap: 8px !important;
 }
+.hq-nav.hq-nav-5 {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+/* Living Base S-94 Animated Diorama Canvas */
+.base-diorama-wrap {
+  position: relative;
+  width: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(92, 255, 157, 0.28);
+  background: #060b12;
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.65), 0 6px 20px rgba(0, 0, 0, 0.4);
+  margin-bottom: 6px;
+  flex-shrink: 0;
+}
+.base-diorama-wrap.mode-overview {
+  height: 360px;
+  flex: 1;
+  min-height: 300px;
+}
+.base-diorama-wrap.mode-hangar,
+.base-diorama-wrap.mode-research,
+.base-diorama-wrap.mode-barracks {
+  height: 158px;
+}
+.base-diorama-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.roster-wpn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 5px 0 7px 0;
+  padding: 3px 9px 3px 4px;
+  border-radius: 8px;
+  background: rgba(8, 14, 22, 0.8);
+  border: 1px solid var(--ui-border);
+  font-size: 11px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+.roster-wpn-chip img {
+  width: 44px;
+  height: 28px;
+  object-fit: cover;
+  border-radius: 5px;
+  border: 1px solid rgba(148, 178, 214, 0.25);
+}
+.base-diorama-canvas.clickable {
+  cursor: pointer;
+}
+.diorama-hint-pill {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(8, 14, 22, 0.84);
+  border: 1px solid rgba(92, 255, 157, 0.45);
+  color: #a7f3d0;
+  font-family: var(--ui-mono);
+  font-size: 10px;
+  pointer-events: none;
+}
 
 .hq-tab {
   display: inline-flex;
@@ -1035,9 +1103,80 @@
   border: 1px solid var(--ui-border);
 }
 
+.briefing-squad-strip {
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(8, 14, 22, 0.78);
+  border: 1px solid rgba(92, 255, 157, 0.28);
+}
+.bs-hdr {
+  font-family: var(--ui-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ui-accent);
+  letter-spacing: 0.8px;
+  margin-bottom: 7px;
+}
+.bs-list {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+.bs-chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--ui-border);
+  min-width: 0;
+}
+.bs-chip img {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid var(--ui-accent);
+  flex-shrink: 0;
+}
+.bs-chip div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+.bs-chip strong {
+  font-size: 11px;
+  color: var(--ui-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bs-chip small {
+  font-family: var(--ui-mono);
+  font-size: 9.5px;
+  color: var(--ui-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .sector-map {
   border-radius: 12px;
-  border: 1px solid rgba(92, 255, 157, 0.28) !important;
+  border: 1px solid rgba(92, 255, 157, 0.35) !important;
+  background: #04090d !important;
+  box-shadow: inset 0 0 36px rgba(0, 0, 0, 0.72), 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.sector-map-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.92) contrast(1.06);
+  pointer-events: none;
 }
 .sector-terrain {
   position: absolute;
@@ -1045,6 +1184,33 @@
   width: 100%;
   height: 100%;
   pointer-events: none;
+  z-index: 1;
+}
+.radar-vector-line {
+  animation: dashFlow 1.8s linear infinite;
+}
+@keyframes dashFlow {
+  from { stroke-dashoffset: 8; }
+  to { stroke-dashoffset: 0; }
+}
+.sector-zone-label {
+  z-index: 2;
+  background: rgba(6, 12, 18, 0.72);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  border: 1px solid rgba(92, 255, 157, 0.28) !important;
+  border-radius: 6px;
+  color: rgba(167, 243, 208, 0.88) !important;
+  font-weight: 600;
+  text-shadow: 0 1px 4px #000;
+}
+.sector-base-pin {
+  z-index: 2;
+  background: rgba(8, 22, 34, 0.85);
+  border: 1px solid rgba(56, 189, 248, 0.7);
+  border-radius: 999px;
+  padding: 3px 9px;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.45);
 }
 .sector-blip {
   border-radius: 10px;
@@ -1266,17 +1432,31 @@
   .signal-mini-bar { width: 34px; }
   .hq-top-actions { gap: 4px; }
   .hq-top-actions .mini-btn { padding: 4px 6px; font-size: 10px; }
-  .hq-nav {
-    grid-template-columns: repeat(4, 1fr) !important;
-    padding: 5px 8px;
-    gap: 4px !important;
+  .hq-nav,
+  .hq-nav.hq-nav-5 {
+    grid-template-columns: repeat(5, 1fr) !important;
+    padding: 5px 6px;
+    gap: 3px !important;
   }
   .hq-tab {
     min-height: 38px;
-    font-size: 11px;
-    padding: 5px 4px;
-    gap: 4px;
+    font-size: 10px;
+    padding: 4px 2px;
+    gap: 3px;
     flex-direction: column;
+  }
+  .base-diorama-wrap.mode-overview {
+    height: 250px;
+    min-height: 240px;
+  }
+  .base-diorama-wrap.mode-hangar,
+  .base-diorama-wrap.mode-research,
+  .base-diorama-wrap.mode-barracks {
+    height: 126px;
+  }
+  .diorama-hint-pill {
+    font-size: 9px;
+    padding: 2px 7px;
   }
   .hq-main { padding: 8px; -webkit-overflow-scrolling: touch; }
   .sector-map { min-height: 220px; }

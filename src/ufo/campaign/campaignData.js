@@ -28,10 +28,10 @@ export const OFFICERS = {
 };
 
 export const SECTOR_ZONES = [
-  { id: 'farm_west', name: 'Fazendas do Oeste', biome: 'farm_night', x: 24, y: 66 },
-  { id: 'blackout_town', name: 'Vila em Blackout', biome: 'blackout_town', x: 46, y: 42 },
-  { id: 'north_dam', name: 'Represa Norte', biome: 'dam_industrial', x: 74, y: 26 },
-  { id: 'old_bunker', name: 'Bunker 1962 (Câmara do Sinal)', biome: 'bunker_1962', x: 78, y: 70 },
+  { id: 'farm_west', name: 'Fazendas do Oeste', biome: 'farm_night', x: 22, y: 72 },
+  { id: 'blackout_town', name: 'Vila em Blackout', biome: 'blackout_town', x: 48, y: 56 },
+  { id: 'north_dam', name: 'Represa Norte', biome: 'dam_industrial', x: 70, y: 22 },
+  { id: 'old_bunker', name: 'Bunker 1962 (Câmara do Sinal)', biome: 'bunker_1962', x: 87, y: 61 },
 ];
 
 export const UFO_TYPES = {

@@ -634,11 +634,11 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
     }
   }
 
-  // Parked Falcão-1 Dropship (2D Isometric Sync on SW LZ edge)
+  // Parked Falcão-1 Dropship (2D Isometric Sync on SW LZ edge — full troop-transport scale!)
   {
-    const ds = gridToIso(0.35, 19.65);
+    const ds = gridToIso(0.8, MAP_SIZE - 2.5);
     if (falcaoSpriteImg && falcaoSpriteImg.complete && falcaoSpriteImg.naturalWidth > 0) {
-      ctx.drawImage(falcaoSpriteImg, Math.round(ds.x - 86), Math.round(ds.y - 78), 172, 128);
+      ctx.drawImage(falcaoSpriteImg, Math.round(ds.x - 125), Math.round(ds.y - 118), 250, 186);
     } else {
       ctx.save();
       ctx.translate(Math.round(ds.x), Math.round(ds.y));

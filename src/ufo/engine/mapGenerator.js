@@ -39,17 +39,19 @@ function createTile(terrain = TERRAIN.GRASS, object = OBJECT.NONE, variant = 0) 
 const inBounds = (x, y) => x >= 0 && y >= 0 && x < MAP_SIZE && y < MAP_SIZE;
 const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
 
-// Dropship landing zone is always the SW corner so the squad always arrives from the same side
-const LZ_CENTER = { x: 3, y: 18 };
+// Dropship landing zone is always the SW corner so the squad disembarks right off Falcão-1's ramp
+const LZ_CENTER = { x: 4, y: MAP_SIZE - 5 };
 const SQUAD_SPAWNS = [
-  { x: 2, y: 18 },
-  { x: 3, y: 19 },
-  { x: 4, y: 18 },
-  { x: 3, y: 17 },
+  { x: 3, y: MAP_SIZE - 5 },
+  { x: 4, y: MAP_SIZE - 4 },
+  { x: 5, y: MAP_SIZE - 5 },
+  { x: 4, y: MAP_SIZE - 6 },
+  { x: 5, y: MAP_SIZE - 4 },
+  { x: 3, y: MAP_SIZE - 6 },
 ];
 
-// UFO hull radius per class (footprint = (2r+1) x (2r+1) octagon)
-const UFO_RADIUS = { small: 2, medium: 3, large: 4 };
+// UFO hull radius per class (7x7 Scout, 9x9 Harvester, 11x11 Heavy Transport!)
+const UFO_RADIUS = { small: 3, medium: 4, large: 5 };
 const UFO_CLASS_BY_TYPE = { scout: 'small', harvester: 'medium', heavy_transport: 'large' };
 
 const OUTSIDE_NAMES = [
@@ -154,9 +156,10 @@ function buildMission(seed, options) {
 
   // ---------- 1. Roads / corridors (biome flavour) ----------
   const roadTiles = [];
+  let damCanalY = 15;
   if (biome === 'blackout_town') {
-    const ry = rint(8, 11);
-    const rx = rint(8, 14);
+    const ry = rint(11, 15);
+    const rx = rint(11, 17);
     for (let x = 0; x < MAP_SIZE; x++) {
       setTile(x, ry - 1, TERRAIN.CONCRETE, null);
       for (let k = 0; k < 3; k++) {
@@ -177,70 +180,70 @@ function buildMission(seed, options) {
     mark(rx, 0, rx + 1, MAP_SIZE - 1, 1);
   } else if (biome === 'dam_industrial') {
     // Hydroelectric spillway canal cutting across the dam with 2 tactical steel bridges!
-    const canalY = rint(12, 13);
-    const bridgeW = rint(4, 7);
-    const bridgeE = rint(14, 17);
+    damCanalY = rint(15, 16);
+    const bridgeW = rint(5, 9);
+    const bridgeE = rint(17, 21);
     for (let x = 0; x < MAP_SIZE; x++) {
       const isBridge =
         (x >= bridgeW && x <= bridgeW + 1) || (x >= bridgeE && x <= bridgeE + 1);
-      setTile(x, canalY, isBridge ? TERRAIN.BRIDGE : TERRAIN.WATER, OBJECT.NONE);
-      setTile(x, canalY + 1, isBridge ? TERRAIN.BRIDGE : TERRAIN.WATER, OBJECT.NONE);
+      setTile(x, damCanalY, isBridge ? TERRAIN.BRIDGE : TERRAIN.WATER, OBJECT.NONE);
+      setTile(x, damCanalY + 1, isBridge ? TERRAIN.BRIDGE : TERRAIN.WATER, OBJECT.NONE);
     }
     // Service road along the south bank connecting LZ to both bridges
     for (let x = 1; x < MAP_SIZE - 1; x++) {
-      setTile(x, canalY + 2, TERRAIN.ASPHALT, null);
-      roadTiles.push({ x, y: canalY + 2 });
+      setTile(x, damCanalY + 2, TERRAIN.ASPHALT, null);
+      roadTiles.push({ x, y: damCanalY + 2 });
     }
-    mark(0, canalY, MAP_SIZE - 1, canalY + 1, 2); // Never overwrite canal or bridges!
-    mark(bridgeW - 1, canalY - 1, bridgeW + 2, canalY + 2, 2); // Keep both bridge approaches open!
-    mark(bridgeE - 1, canalY - 1, bridgeE + 2, canalY + 2, 2);
-    mark(0, canalY + 2, MAP_SIZE - 1, canalY + 2, 1);
+    mark(0, damCanalY, MAP_SIZE - 1, damCanalY + 1, 2); // Never overwrite canal or bridges!
+    mark(bridgeW - 1, damCanalY - 1, bridgeW + 2, damCanalY + 2, 2); // Keep both bridge approaches open!
+    mark(bridgeE - 1, damCanalY - 1, bridgeE + 2, damCanalY + 2, 2);
+    mark(0, damCanalY + 2, MAP_SIZE - 1, damCanalY + 2, 1);
   } else if (biome === 'bunker_1962') {
-    const ry = rint(9, 12);
+    const ry = rint(12, 15);
     for (let x = 1; x < MAP_SIZE - 1; x++) {
       setTile(x, ry, TERRAIN.ASPHALT, null);
       setTile(x, ry + 1, TERRAIN.ASPHALT, null);
     }
     mark(0, ry, MAP_SIZE - 1, ry + 1, 1);
   } else {
-    const baseY = rint(9, 13);
+    const baseY = rint(12, 16);
     const phase = rng() * 6;
     for (let x = 0; x < MAP_SIZE; x++) {
-      const roadY = baseY + Math.round(Math.sin(x * 0.35 + phase) * 1.2);
+      const roadY = baseY + Math.round(Math.sin(x * 0.3 + phase) * 1.4);
       setTile(x, roadY, TERRAIN.DIRT, null);
       setTile(x, roadY + 1, TERRAIN.DIRT, null);
     }
   }
 
-  // ---------- 2. Dropship LZ (SW corner, fixed) ----------
+  // ---------- 2. Dropship LZ (SW corner, sized for large Falcão-1 transport!) ----------
   const lzGround = biome === 'farm_night' ? TERRAIN.DIRT : TERRAIN.CONCRETE;
-  for (let y = 16; y <= 20; y++) {
-    for (let x = 1; x <= 5; x++) {
-      const isPad = x >= 2 && x <= 4 && y >= 17 && y <= 19;
+  for (let y = MAP_SIZE - 7; y <= MAP_SIZE - 2; y++) {
+    for (let x = 1; x <= 6; x++) {
+      const isPad = x >= 2 && x <= 5 && y >= MAP_SIZE - 6 && y <= MAP_SIZE - 3;
       setTile(x, y, isPad ? TERRAIN.SKYRANGER : lzGround, OBJECT.NONE);
     }
   }
-  mark(0, 14, 7, 21, 2);
-  putProp(5, 19, OBJECT.CRATE);
+  mark(0, MAP_SIZE - 9, 8, MAP_SIZE - 1, 2);
+  putProp(6, MAP_SIZE - 3, OBJECT.CRATE);
 
-  // ---------- 3. UFO / Chamber: variable size, position and door side ----------
-  let cx = 16;
-  let cy = 6;
+  // ---------- 3. UFO / Chamber: 3 distinct alien ship architectures ----------
+  let cx = MAP_SIZE - 8;
+  let cy = 7;
   {
     let placed = false;
-    const maxTy = biome === 'dam_industrial' ? Math.min(9, 11 - r) : 11;
+    const maxTy = biome === 'dam_industrial' ? Math.min(11, damCanalY - r - 2) : Math.min(14, MAP_SIZE - 11 - r);
     for (let i = 0; i < 80 && !placed; i++) {
-      const tx = rint(r + 1, MAP_SIZE - 2 - r);
+      const tx = rint(r + 2, MAP_SIZE - 2 - r);
       const ty = rint(r + 1, Math.max(r + 1, maxTy));
-      if (dist(tx, ty, LZ_CENTER.x, LZ_CENTER.y) >= 11 + r * 0.5) {
+      if (dist(tx, ty, LZ_CENTER.x, LZ_CENTER.y) >= 14 + r * 0.6) {
         cx = tx;
         cy = ty;
         placed = true;
       }
     }
     if (!placed) {
-      cx = Math.min(16, MAP_SIZE - 2 - r);
-      cy = Math.max(r + 1, Math.min(6, maxTy));
+      cx = Math.min(MAP_SIZE - 2 - r, Math.max(r + 2, 19));
+      cy = Math.max(r + 1, Math.min(7, maxTy));
     }
   }
   const doorSide = rng() < 0.5 ? 'S' : 'W';
@@ -248,6 +251,13 @@ function buildMission(seed, options) {
   const backVec = { x: -doorVec.x, y: -doorVec.y };
   const perpVec = doorSide === 'S' ? { x: 1, y: 0 } : { x: 0, y: 1 };
   const doorPos = { x: cx + doorVec.x * r, y: cy + doorVec.y * r };
+  // Medium (Harvester) and Large (Heavy Transport) ships have a 2nd flank door!
+  const secondDoorPos =
+    ufoClass === 'medium' || ufoClass === 'large'
+      ? doorSide === 'S'
+        ? { x: cx - r, y: cy }
+        : { x: cx, y: cy + r }
+      : null;
 
   // Scorch marks around the hull (heavy when crashed, light skid marks when landed)
   if (biome !== 'bunker_1962') {
@@ -274,13 +284,12 @@ function buildMission(seed, options) {
     return ax < r && ay < r && !(r >= 3 && ax === r - 1 && ay === r - 1);
   };
 
-  // Crash breach: random side that is NOT the door
+  // Crash breach: random side that is NOT one of the doors
   let breachPos = null;
   if (missionKind === 'crash_site') {
     const sides = [
       { x: cx, y: cy - r },
       { x: cx + r, y: cy },
-      doorSide === 'S' ? { x: cx - r, y: cy } : { x: cx, y: cy + r },
     ];
     breachPos = pick(sides);
   }
@@ -291,7 +300,10 @@ function buildMission(seed, options) {
       const x = cx + dx;
       const y = cy + dy;
       if (!inBounds(x, y)) continue;
-      if (x === doorPos.x && y === doorPos.y) {
+      const isDoor =
+        (x === doorPos.x && y === doorPos.y) ||
+        (secondDoorPos && x === secondDoorPos.x && y === secondDoorPos.y);
+      if (isDoor) {
         setTile(x, y, TERRAIN.UFO_FLOOR, OBJECT.UFO_DOOR_CLOSED);
       } else if (breachPos && x === breachPos.x && y === breachPos.y) {
         setTile(x, y, TERRAIN.SCORCH, OBJECT.RUBBLE);
@@ -304,18 +316,49 @@ function buildMission(seed, options) {
   }
   mark(cx - r - 2, cy - r - 2, cx + r + 2, cy + r + 2, 2);
 
-  // Core / Monolith + consoles placed on the back wall so the door corridor stays open
-  setTile(cx, cy, TERRAIN.UFO_FLOOR, biome === 'bunker_1962' ? OBJECT.MONOLITH : OBJECT.UFO_CORE);
+  // Architecture-specific interiors:
+  // - Scout (small): 1 central reactor + 2 consoles
+  // - Harvester (medium): internal dividing bulkhead + harvest consoles + 1 reactor
+  // - Heavy Transport (large): twin reactors + command bridge consoles + alien cargo bay crates!
+  if (biome === 'bunker_1962') {
+    setTile(cx, cy, TERRAIN.UFO_FLOOR, OBJECT.MONOLITH);
+  } else if (ufoClass === 'large') {
+    // Twin UFO Power Cores (chain-explosion dream!)
+    setTile(cx + perpVec.x * 2, cy + perpVec.y * 2, TERRAIN.UFO_FLOOR, OBJECT.UFO_CORE);
+    setTile(cx - perpVec.x * 2, cy - perpVec.y * 2, TERRAIN.UFO_FLOOR, OBJECT.UFO_CORE);
+    // Internal bulkhead pillars separating bridge and cargo bay
+    for (const side of [-1, 1]) {
+      const px = cx + backVec.x + perpVec.x * side * 2;
+      const py = cy + backVec.y + perpVec.y * side * 2;
+      if (inBounds(px, py) && isInterior(px - cx, py - cy)) {
+        setTile(px, py, TERRAIN.UFO_FLOOR, OBJECT.UFO_WALL);
+      }
+      const crateX = cx + doorVec.x * 2 + perpVec.x * side * 2;
+      const crateY = cy + doorVec.y * 2 + perpVec.y * side * 2;
+      if (inBounds(crateX, crateY) && isInterior(crateX - cx, crateY - cy)) {
+        setTile(crateX, crateY, TERRAIN.UFO_FLOOR, OBJECT.CRATE);
+      }
+    }
+  } else {
+    setTile(cx, cy, TERRAIN.UFO_FLOOR, OBJECT.UFO_CORE);
+    if (ufoClass === 'medium') {
+      // Harvester interior divider pillars
+      for (const side of [-1, 1]) {
+        const px = cx + doorVec.x + perpVec.x * side * 2;
+        const py = cy + doorVec.y + perpVec.y * side * 2;
+        if (inBounds(px, py) && isInterior(px - cx, py - cy)) {
+          setTile(px, py, TERRAIN.UFO_FLOOR, OBJECT.UFO_WALL);
+        }
+      }
+    }
+  }
+
   const consoleSpots = [
+    { x: cx + backVec.x * 2 + perpVec.x, y: cy + backVec.y * 2 + perpVec.y },
+    { x: cx + backVec.x * 2 - perpVec.x, y: cy + backVec.y * 2 - perpVec.y },
     { x: cx + backVec.x + perpVec.x, y: cy + backVec.y + perpVec.y },
     { x: cx + backVec.x - perpVec.x, y: cy + backVec.y - perpVec.y },
   ];
-  if (r >= 3) {
-    consoleSpots.push(
-      { x: cx + perpVec.x * 2, y: cy + perpVec.y * 2 },
-      { x: cx - perpVec.x * 2, y: cy - perpVec.y * 2 }
-    );
-  }
   for (const c of consoleSpots) {
     if (inBounds(c.x, c.y) && isInterior(c.x - cx, c.y - cy) && grid[c.y][c.x].object === OBJECT.NONE) {
       setTile(c.x, c.y, TERRAIN.UFO_FLOOR, OBJECT.UFO_CONSOLE);

@@ -1,5 +1,19 @@
 import React from 'react';
 import { ART_MANIFEST, assetUrl } from '../renderer/artManifest';
+import { WEAPONS } from '../engine/constants';
+
+const SHIP_CLASS_LABEL = {
+  scout: 'OVNI Batedor (7×7 · 1 Porta · 1 Reator)',
+  harvester: 'Sonda de Colheita (9×9 · 2 Portas · 2 Câmaras)',
+  heavy_transport: 'Transporte Pesado (11×11 · 2 Portas · 2 Reatores)',
+};
+
+const BIOME_DESC = {
+  farm_night: 'Fazendas do Oeste — terreno aberto rural com cercas e celeiros.',
+  blackout_town: 'Vila em Blackout — cruzamento urbano, carros e postes apagados.',
+  dam_industrial: 'Represa Norte — canal hidrelétrico com 2 pontes metálicas táticas.',
+  bunker_1962: 'Bunker 1962 — complexo subterrâneo de concreto ao redor do Monólito.',
+};
 
 export default function MissionModals({
   phase,
@@ -104,6 +118,8 @@ export default function MissionModals({
                 src={
                   campaignMission?.kind === 'final_bunker' && ART_MANIFEST.covers.bunker
                     ? assetUrl('ufo-art/briefing_bunker.jpg')
+                    : campaignMission?.biome === 'dam_industrial' && ART_MANIFEST.covers.dam
+                    ? assetUrl('ufo-art/briefing_dam.jpg')
                     : assetUrl('ufo-art/briefing_crash.jpg')
                 }
                 alt="Briefing Tático — Setor 94"
@@ -112,13 +128,43 @@ export default function MissionModals({
             </div>
             <h2>{briefingTitle}</h2>
             <p>{briefingDesc}</p>
+            {hud?.xcom?.length > 0 && (
+              <div className="briefing-squad-strip">
+                <div className="bs-hdr">
+                  ESQUADRÃO EMBARCADO NO FALCÃO-1 ({hud.xcom.length} AGENTES)
+                </div>
+                <div className="bs-list">
+                  {hud.xcom.map((s) => {
+                    const wpn = WEAPONS[s.weaponId] || WEAPONS.rifle;
+                    return (
+                      <div key={s.id} className="bs-chip">
+                        <img
+                          src={assetUrl(`ufo-art/${s.portraitId || s.id}.jpg`)}
+                          alt={s.name}
+                        />
+                        <div>
+                          <strong>{s.name}</strong>
+                          <small>
+                            {wpn.name} · {s.maxHp} HP
+                          </small>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <div className="briefing-grid">
               <div>
-                <strong>🎯 OBJETIVO</strong>
+                <strong>🎯 OBJETIVO &amp; SETOR</strong>
                 <span>
-                  Avançar pela zona de pouso, invadir a nave hostil e neutralizar os {alienTotal} hostis.
+                  {BIOME_DESC[campaignMission?.biome] || BIOME_DESC.farm_night}{' '}
+                  {campaignMission?.ufoTypeId && campaignMission?.kind !== 'final_bunker'
+                    ? `Alvo: ${SHIP_CLASS_LABEL[campaignMission.ufoTypeId] || 'OVNI Hostil'}. `
+                    : ''}
+                  Neutralize os {alienTotal} hostis.
                   {campaignMission?.accuracyBonus > 0
-                    ? ` (Bônus de Autópsia: +${campaignMission.accuracyBonus}% mira!)`
+                    ? ` (+${campaignMission.accuracyBonus}% mira via Autópsia!)`
                     : ''}
                 </span>
               </div>
@@ -127,13 +173,6 @@ export default function MissionModals({
                 <span>
                   Tudo custa <em>Time Units (TU)</em>. Guarde TU no fim do turno para disparar{' '}
                   <strong>Tiros de Reação</strong> no turno inimigo!
-                </span>
-              </div>
-              <div>
-                <strong>💥 CENÁRIO DESTRUTÍVEL &amp; FLARES</strong>
-                <span>
-                  Granadas incendeiam cercas, feno e o celeiro. Use <strong>Flares [F]</strong> para clarear
-                  a noite e veja os <strong>escudos de cobertura</strong> ao passar o mouse!
                 </span>
               </div>
             </div>

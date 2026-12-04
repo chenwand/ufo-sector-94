@@ -10,6 +10,7 @@ import {
 } from '../campaign/campaignData';
 import { WEAPONS } from '../engine/constants';
 import InterceptionModal from './InterceptionModal';
+import BaseDioramaCanvas from './BaseDioramaCanvas';
 import Icon from './Icon';
 import { ART_MANIFEST, assetUrl } from '../renderer/artManifest';
 import { sfx } from '../audio/sfx';
@@ -41,39 +42,46 @@ const CONTACT_ICON = {
   final_bunker: 'monolith',
 };
 
-// Hand-drawn sector terrain: river, ridge hills, roads, forests & the Monolith valley
-function SectorTerrain() {
-  const trees = [
-    [12, 20], [16, 24], [9, 30], [20, 14], [30, 22], [34, 30], [58, 18], [64, 12], [70, 20],
-    [88, 40], [92, 48], [84, 54], [50, 82], [56, 88], [64, 84], [38, 76], [32, 90], [90, 86],
-  ];
+// Tactical radar overlay: concentric range rings from Base S-94 + live interception vectors to active contacts
+function SectorRadarOverlay({ contacts = [] }) {
   return (
     <svg className="sector-terrain" viewBox="0 0 100 100" preserveAspectRatio="none">
-      <defs>
-        <linearGradient id="riverG" x1="0" x2="1">
-          <stop offset="0" stopColor="#14425a" />
-          <stop offset="1" stopColor="#1d6a82" />
-        </linearGradient>
-      </defs>
-      <path d="M0 8 C 20 4, 30 12, 42 8 S 70 2, 100 10 L100 0 L0 0Z" fill="#0d1f1a" opacity="0.8" />
-      <path d="M52 100 C 54 82, 40 74, 48 58 S 66 42, 60 28 S 74 10, 72 0 L 76 0 C 78 12, 66 28, 70 42 S 56 62, 54 76 S 62 90, 58 100Z" fill="url(#riverG)" opacity="0.7" />
-      <path d="M0 44 C 18 38, 30 50, 46 44 S 80 40, 100 48" fill="none" stroke="#6b5a3a" strokeWidth="1" strokeDasharray="3 1.5" opacity="0.85" />
-      <path d="M16 82 C 28 70, 34 64, 46 60 S 70 66, 78 70" fill="none" stroke="#6b5a3a" strokeWidth="0.8" strokeDasharray="3 1.5" opacity="0.7" />
-      <path d="M46 44 L 46 42 C 50 34, 62 30, 74 26" fill="none" stroke="#6b5a3a" strokeWidth="0.7" strokeDasharray="2 1.5" opacity="0.7" />
-      {[[20, 56, 11], [66, 58, 14], [84, 22, 10]].map(([cx, cy, r], i) => (
-        <g key={i} fill="none" stroke="#2f5d46" strokeWidth="0.35" opacity="0.8">
-          <ellipse cx={cx} cy={cy} rx={r} ry={r * 0.6} />
-          <ellipse cx={cx} cy={cy} rx={r * 0.66} ry={r * 0.4} />
-          <ellipse cx={cx} cy={cy} rx={r * 0.3} ry={r * 0.18} />
-        </g>
+      {/* Subtle range rings centered on Base S-94 (16, 82) */}
+      {[18, 36, 56, 78].map((r) => (
+        <circle
+          key={r}
+          cx="16"
+          cy="82"
+          r={r}
+          fill="none"
+          stroke="rgba(92, 255, 157, 0.18)"
+          strokeWidth="0.28"
+          strokeDasharray="1.4 1.4"
+        />
       ))}
-      {trees.map(([x, y], i) => (
-        <path key={i} d={`M${x} ${y - 2.2} l1.4 3.2 h-2.8z`} fill="#1f5a3a" opacity="0.9" />
+      {/* Crosshair axes */}
+      <line x1="0" y1="50" x2="100" y2="50" stroke="rgba(92, 255, 157, 0.1)" strokeWidth="0.2" />
+      <line x1="50" y1="0" x2="50" y2="100" stroke="rgba(92, 255, 157, 0.1)" strokeWidth="0.2" />
+      {/* Live dashed tactical vectors from Base S-94 to every active contact! */}
+      {contacts.map((ct) => (
+        <line
+          key={ct.id}
+          x1="16"
+          y1="82"
+          x2={ct.x}
+          y2={ct.y}
+          stroke={
+            ct.kind === 'aerial_ufo'
+              ? 'rgba(248, 113, 113, 0.72)'
+              : ct.kind === 'final_bunker'
+              ? 'rgba(92, 255, 157, 0.85)'
+              : 'rgba(251, 191, 36, 0.68)'
+          }
+          strokeWidth="0.45"
+          strokeDasharray="1.6 1.2"
+          className="radar-vector-line"
+        />
       ))}
-      <rect x="40" y="38" width="3" height="2" fill="#2d3b4a" />
-      <rect x="44" y="40" width="2.4" height="1.6" fill="#2d3b4a" />
-      <rect x="38.5" y="41" width="2" height="1.6" fill="#2d3b4a" />
-      <path d="M75 66 l3 -4 l3 4z" fill="#22303c" stroke="#5cff9d" strokeWidth="0.3" />
     </svg>
   );
 }
@@ -131,7 +139,7 @@ export default function HQScreen({
   muted,
   onToggleMute,
 }) {
-  const [tab, setTab] = useState('radar'); // 'radar' | 'research' | 'hangar' | 'barracks'
+  const [tab, setTab] = useState('base'); // 'base' | 'radar' | 'research' | 'hangar' | 'barracks'
   const [interceptContact, setInterceptContact] = useState(null);
   const [openDossierId, setOpenDossierId] = useState(null);
 
@@ -215,8 +223,19 @@ export default function HQScreen({
         </div>
       </header>
 
-      {/* 4 CLASSIC STRATEGIC HQ TABS */}
-      <nav className="hq-nav">
+      {/* 5 STRATEGIC HQ TABS (Base Ant-Farm + Radar + Lab + Hangar + Squad) */}
+      <nav className="hq-nav hq-nav-5">
+        <button
+          className={`hq-tab ${tab === 'base' ? 'active' : ''}`}
+          onClick={() => {
+            sfx.playUiClick();
+            setTab('base');
+          }}
+        >
+          <Icon name="star" size={16} />
+          <span className="tab-full">BASE S-94 (AO VIVO)</span>
+          <span className="tab-short">Base</span>
+        </button>
         <button
           className={`hq-tab ${tab === 'radar' ? 'active' : ''}`}
           onClick={() => {
@@ -267,6 +286,91 @@ export default function HQScreen({
 
       {/* MAIN HQ CONTENT AREA */}
       <main className="hq-main">
+        {/* TAB 0: LIVING BASE S-94 CROSS-SECTION (ANT-FARM OVERVIEW) */}
+        {tab === 'base' && (
+          <div className="hq-grid-2 base-overview-grid">
+            <section className="hq-card">
+              <div className="card-hdr">
+                <span>INSTALAÇÕES SUBTERRÂNEAS — BASE S-94</span>
+                <span className="tag-green">AO VIVO • CLIQUE EM UM SETOR</span>
+              </div>
+              <BaseDioramaCanvas
+                mode="overview"
+                campaign={campaign}
+                onSelectRoom={(targetTab) => setTab(targetTab)}
+              />
+              <div className="radar-footer-bar">
+                <button
+                  className="retro-btn launch-btn"
+                  onClick={() => {
+                    sfx.playUiClick();
+                    setTab('radar');
+                  }}
+                >
+                  <Icon name="radar" size={16} /> IR PARA RADAR &amp; OPERAÇÕES ({campaign.contacts.length} CONTATOS)
+                </button>
+              </div>
+            </section>
+
+            <section className="hq-card">
+              <div className="card-hdr">
+                <span>ATIVIDADE EM TEMPO REAL NA BASE</span>
+                <span className="tag-amber">DIA {campaign.day}</span>
+              </div>
+              <div className="ops-list">
+                <div className="op-item final_bunker">
+                  <div className="op-top">
+                    <strong><Icon name="plane" size={14} /> Hangar — Falcão-1 &amp; {campaign.interceptor.name}</strong>
+                    <span className="op-badge">
+                      {campaign.interceptor.repairCycles > 0
+                        ? `REPARO (${campaign.interceptor.repairCycles}d)`
+                        : 'PRONTOS'}
+                    </span>
+                  </div>
+                  <p className="op-desc">
+                    Caça {campaign.interceptor.name} ({campaign.interceptor.hp}/{campaign.interceptor.maxHp} HP) armado com {w1.name} e {w2.name}. Transporte Falcão-1 abastecido na Baia 01.
+                  </p>
+                  <button className="retro-btn sm" onClick={() => { sfx.playUiClick(); setTab('hangar'); }}>
+                    Abrir Hangar &amp; Oficina →
+                  </button>
+                </div>
+
+                <div className="op-item crash_site">
+                  <div className="op-top">
+                    <strong><Icon name="lab" size={14} /> Laboratório da Dra. Helena</strong>
+                    <span className="op-badge">
+                      {activeResearchSpec ? 'PESQUISANDO' : 'OCIOSO'}
+                    </span>
+                  </div>
+                  <p className="op-desc">
+                    {activeResearchSpec
+                      ? `Analisando "${activeResearchSpec.title}" (${campaign.research.progress[activeResearchSpec.id] || 0}/${activeResearchSpec.cost} ciclos).`
+                      : 'Nenhuma pesquisa em andamento. Selecione um dossiê para iniciar análise!'}
+                  </p>
+                  <button className="retro-btn sm" onClick={() => { sfx.playUiClick(); setTab('research'); }}>
+                    Abrir Laboratório ({campaign.research.completed.length}/{RESEARCH_ITEMS.length}) →
+                  </button>
+                </div>
+
+                <div className="op-item landed_ufo">
+                  <div className="op-top">
+                    <strong><Icon name="helmet" size={14} /> Quartel &amp; Enfermaria</strong>
+                    <span className="op-badge">{readySquad.length}/4 PRONTOS</span>
+                  </div>
+                  <p className="op-desc">
+                    {campaign.roster.filter((s) => s.status === 'wounded').length > 0
+                      ? `${campaign.roster.filter((s) => s.status === 'wounded').length} agente(s) em recuperação na enfermaria.`
+                      : 'Todos os agentes ativos saudáveis e em prontidão no pátio tático.'}
+                  </p>
+                  <button className="retro-btn sm" onClick={() => { sfx.playUiClick(); setTab('barracks'); }}>
+                    Gerenciar Esquadrão →
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
         {/* TAB 1: REGIONAL RADAR & OPERATIONS */}
         {tab === 'radar' && (
           <div className="hq-grid-2">
@@ -279,7 +383,14 @@ export default function HQScreen({
               </div>
 
               <div className="sector-map">
-                <SectorTerrain />
+                {ART_MANIFEST.base?.sectorMap && (
+                  <img
+                    className="sector-map-bg"
+                    src={assetUrl('ufo-art/sector94_map.jpg')}
+                    alt="Mapa Satelital do Vale do Setor 94"
+                  />
+                )}
+                <SectorRadarOverlay contacts={campaign.contacts} />
                 <div className="sector-sweep" />
                 <div className="sector-base-pin" style={{ left: '16%', top: '82%' }}>
                   <span><Icon name="star" size={14} /> BASE S-94</span>
@@ -341,69 +452,80 @@ export default function HQScreen({
                 <div className="ops-list">
                   {campaign.contacts.map((ct) => {
                     const ufo = UFO_TYPES[ct.ufoTypeId] || UFO_TYPES.scout;
+                    const ufoArt =
+                      ct.kind === 'final_bunker'
+                        ? 'ufo-art/briefing_bunker.jpg'
+                        : `ufo-art/ufo_${ufo.id}.jpg`;
                     return (
                       <div key={ct.id} className={`op-item ${ct.kind}`}>
-                        <div className="op-top">
-                          <strong>
-                            <Icon name={CONTACT_ICON[ct.kind] || 'alien'} size={16} /> {ct.label}
-                          </strong>
-                          <span className="op-badge">
-                            {ct.kind === 'aerial_ufo'
-                              ? 'NO AR'
-                              : ct.kind === 'crash_site'
-                              ? 'QUEDA DE OVNI'
-                              : ct.kind === 'final_bunker'
-                              ? 'ASSALTO FINAL'
-                              : 'OVNI POUSADO (+50% SAQUE)'}
-                          </span>
-                        </div>
-                        <p className="op-desc">
-                          {ct.kind === 'aerial_ufo'
-                            ? `Nave hostil (${ufo.hp} HP). Intercepte com o Águia-1 para derrubá-la ou deixe pousar para saque máximo.`
-                            : ct.kind === 'crash_site'
-                            ? `Destroços em chamas (${ufo.aliensCrash} hostis estimados). Envie o transporte Falcão-1!`
-                            : ct.kind === 'final_bunker'
-                            ? 'Câmara subterrânea do Monólito de 1962. Neutralize a guarnição de elite e encerre o Sinal!'
-                            : `Nave pousada intacta (${ufo.aliensLanded} hostis estimados). Combate pesado, recompensa +50% Isótopo e Ligas!`}
-                        </p>
-                        <div className="op-actions">
-                          {ct.kind === 'aerial_ufo' ? (
-                            <>
-                              <button
-                                className="retro-btn launch-btn"
-                                disabled={campaign.interceptor.repairCycles > 0}
-                                onClick={() => {
-                                  sfx.playUiClick();
-                                  setInterceptContact(ct);
-                                }}
-                              >
-                                <Icon name="plane" size={16} /> DECOLAR INTERCEPTADOR ({campaign.interceptor.name})
-                              </button>
-                              <button
-                                className="retro-btn"
-                                onClick={() => {
-                                  sfx.playUiClick();
-                                  onInterceptionComplete(ct.id, {
-                                    result: 'escaped',
-                                    interceptorHp: campaign.interceptor.hp,
-                                  });
-                                }}
-                              >
-                                ⏳ DEIXAR POUSAR
-                              </button>
-                            </>
-                          ) : (
-                            <button
-                              className="retro-btn launch-btn"
-                              disabled={readySquad.length === 0}
-                              onClick={() => {
-                                sfx.playTurnChime();
-                                onLaunchMission(ct);
-                              }}
-                            >
-                              <Icon name="dropship" size={16} /> LANÇAR FALCÃO-1 ({readySquad.length} AGENTES)
-                            </button>
-                          )}
+                        <div className="art-card-row">
+                          <div className="art-thumb op-ufo-thumb">
+                            <img src={assetUrl(ufoArt)} alt={ct.label} loading="lazy" />
+                          </div>
+                          <div className="art-card-body">
+                            <div className="op-top">
+                              <strong>
+                                <Icon name={CONTACT_ICON[ct.kind] || 'alien'} size={16} /> {ct.label}
+                              </strong>
+                              <span className="op-badge">
+                                {ct.kind === 'aerial_ufo'
+                                  ? 'NO AR'
+                                  : ct.kind === 'crash_site'
+                                  ? 'QUEDA DE OVNI'
+                                  : ct.kind === 'final_bunker'
+                                  ? 'ASSALTO FINAL'
+                                  : 'OVNI POUSADO (+50% SAQUE)'}
+                              </span>
+                            </div>
+                            <p className="op-desc">
+                              {ct.kind === 'aerial_ufo'
+                                ? `Nave hostil (${ufo.hp} HP). Intercepte com o Águia-1 para derrubá-la ou deixe pousar para saque máximo.`
+                                : ct.kind === 'crash_site'
+                                ? `Destroços em chamas (${ufo.aliensCrash} hostis estimados). Envie o transporte Falcão-1!`
+                                : ct.kind === 'final_bunker'
+                                ? 'Câmara subterrânea do Monólito de 1962. Neutralize a guarnição de elite e encerre o Sinal!'
+                                : `Nave pousada intacta (${ufo.aliensLanded} hostis estimados). Combate pesado, recompensa +50% Isótopo e Ligas!`}
+                            </p>
+                            <div className="op-actions">
+                              {ct.kind === 'aerial_ufo' ? (
+                                <>
+                                  <button
+                                    className="retro-btn launch-btn"
+                                    disabled={campaign.interceptor.repairCycles > 0}
+                                    onClick={() => {
+                                      sfx.playUiClick();
+                                      setInterceptContact(ct);
+                                    }}
+                                  >
+                                    <Icon name="plane" size={16} /> DECOLAR ({campaign.interceptor.name})
+                                  </button>
+                                  <button
+                                    className="retro-btn"
+                                    onClick={() => {
+                                      sfx.playUiClick();
+                                      onInterceptionComplete(ct.id, {
+                                        result: 'escaped',
+                                        interceptorHp: campaign.interceptor.hp,
+                                      });
+                                    }}
+                                  >
+                                    ⏳ POUSAR
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  className="retro-btn launch-btn"
+                                  disabled={readySquad.length === 0}
+                                  onClick={() => {
+                                    sfx.playTurnChime();
+                                    onLaunchMission(ct);
+                                  }}
+                                >
+                                  <Icon name="dropship" size={16} /> LANÇAR FALCÃO-1 ({readySquad.length} AGENTES)
+                                </button>
+                              )}
+                            </div>
+                          </div>
                         </div>
                       </div>
                     );
@@ -438,6 +560,8 @@ export default function HQScreen({
                   </p>
                 </div>
               </div>
+
+              <BaseDioramaCanvas mode="research" campaign={campaign} />
 
               <div className="research-list">
                 {RESEARCH_ITEMS.map((item) => {
@@ -573,13 +697,7 @@ export default function HQScreen({
               </div>
 
               <div className="hangar-jet-card">
-                {ART_MANIFEST.covers.hangar && (
-                  <img
-                    className="hangar-hero-img"
-                    src={assetUrl('ufo-art/hangar_aguia.jpg')}
-                    alt="Hangar do Interceptador Águia-1"
-                  />
-                )}
+                <BaseDioramaCanvas mode="hangar" campaign={campaign} />
                 <h3><Icon name="plane" size={18} /> INTERCEPTADOR {campaign.interceptor.name.toUpperCase()}</h3>
                 <div className="jet-stats">
                   <div>
@@ -698,6 +816,8 @@ export default function HQScreen({
                 </button>
               </div>
 
+              <BaseDioramaCanvas mode="barracks" campaign={campaign} />
+
               <div className="roster-list">
                 {campaign.roster
                   .filter((s) => s.status !== 'kia')
@@ -722,7 +842,23 @@ export default function HQScreen({
                             </span>
                           </div>
                           <div className="roster-meta">
-                            HP {s.maxHp} {s.armorUpgraded ? '(+LIGA)' : ''} • TU {s.maxTu} • MIRA {s.accuracy} • ABATES {s.kills} • ARMA: {wpn.name}
+                            HP {s.maxHp} {s.armorUpgraded ? '(+LIGA)' : ''} • TU {s.maxTu} • MIRA {s.accuracy} • ABATES {s.kills}
+                          </div>
+                          <div className="roster-wpn-chip">
+                            <img
+                              src={assetUrl(
+                                s.weaponId === 'plasma_rifle'
+                                  ? 'ufo-art/item_plasma_rifle_craft.jpg'
+                                  : s.weaponId === 'laser_rifle'
+                                  ? 'ufo-art/wpn_laser.jpg'
+                                  : s.weaponId === 'heavy_cannon'
+                                  ? 'ufo-art/wpn_heavy.jpg'
+                                  : 'ufo-art/wpn_rifle.jpg'
+                              )}
+                              alt={wpn.name}
+                              loading="lazy"
+                            />
+                            <span>{wpn.name}</span>
                           </div>
                           <div className="roster-btns">
                             {s.status === 'ready' && (
@@ -807,7 +943,15 @@ export default function HQScreen({
       {pendingDilemma && (
         <div className="ufo-modal-backdrop">
           <div className="ufo-modal">
-            <div className="modal-tag">{pendingDilemma.title}</div>
+            {ART_MANIFEST.dilemmas?.[pendingDilemma.id] && (
+              <div className="briefing-hero">
+                <img
+                  src={assetUrl(`ufo-art/${pendingDilemma.id}.jpg`)}
+                  alt={pendingDilemma.title}
+                />
+                <div className="briefing-hero-tag">{pendingDilemma.title}</div>
+              </div>
+            )}
             <div className="officer-banner" style={{ borderColor: OFFICERS[pendingDilemma.officer].color }}>
               <OfficerAvatar officer={OFFICERS[pendingDilemma.officer]} />
               <div>

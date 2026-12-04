@@ -1671,20 +1671,22 @@ export default function UfoGame({
             const g = gameRef.current;
             const leader = g?.units?.find((u) => u.team === 'xcom' && u.alive);
             if (leader) {
+              const lzX = 1.4;
+              const lzY = MAP_SIZE - 2.8;
               if (viewModeRef.current === 'hd2d' && hd2dRef.current) {
-                hd2dRef.current.centerOn(1.2, 19.2);
+                hd2dRef.current.centerOn(lzX, lzY);
                 setTimeout(() => {
                   hd2dRef.current?.smoothCenterOn(leader.x, leader.y);
-                }, 260);
+                }, 280);
               } else {
-                const startIso = gridToIso(1.2, 19.2);
+                const startIso = gridToIso(lzX, lzY);
                 const endIso = gridToIso(leader.x, leader.y);
                 cameraRef.current.x = -startIso.x;
                 cameraRef.current.y = -startIso.y;
                 setTimeout(() => {
                   cameraRef.current.targetX = -endIso.x;
                   cameraRef.current.targetY = -endIso.y;
-                }, 260);
+                }, 280);
               }
             }
           }}

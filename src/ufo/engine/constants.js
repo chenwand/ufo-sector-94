@@ -1,6 +1,6 @@
 // UFO: SECTOR 94 - Core Tactical Constants & Definitions (1994 X-COM Inspired)
 
-export const MAP_SIZE = 22;
+export const MAP_SIZE = 28;
 export const TILE_W = 64;
 export const TILE_H = 32;
 
