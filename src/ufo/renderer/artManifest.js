@@ -63,6 +63,7 @@ export const ART_MANIFEST = {
   },
   dossiers: {
     autopsy_gray: true, // /ufo-art/dossier_autopsy_gray.jpg
+    autopsy_chryssalid: true, // /ufo-art/dossier_autopsy_chryssalid.jpg
     alien_alloys: true, // /ufo-art/dossier_alien_alloys.jpg
     laser_aviation: true, // /ufo-art/dossier_laser_aviation.jpg
     plasma_weapons: true, // /ufo-art/dossier_plasma_weapons.jpg
@@ -71,6 +72,7 @@ export const ART_MANIFEST = {
   },
   craftables: {
     armor_alloy: true, // /ufo-art/item_armor_alloy.jpg
+    armor_chitin: true, // /ufo-art/item_armor_chitin.jpg
     plasma_rifle_craft: true, // /ufo-art/item_plasma_rifle_craft.jpg
     avalanche_missiles: true, // /ufo-art/item_avalanche_missiles.jpg
     air_laser: true, // /ufo-art/item_air_laser.jpg

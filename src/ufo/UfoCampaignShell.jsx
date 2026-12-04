@@ -126,11 +126,13 @@ export default function UfoCampaignShell({ onSwitchGame }) {
         ? 7
         : ufo.aliensLanded;
     const accuracyBonus = campaign.research.completed.includes('autopsy_gray') ? 10 : 0;
+    const chryssalidBonus = campaign.research.completed.includes('autopsy_chryssalid') ? 15 : 0;
     return {
       ...activeContact,
       biome,
       alienCount,
       accuracyBonus,
+      chryssalidBonus,
     };
   }, [activeContact, campaign]);
 

@@ -165,6 +165,21 @@ export const RESEARCH_ITEMS = [
     },
   },
   {
+    id: 'autopsy_chryssalid',
+    title: 'Autópsia: Predador Carmesim',
+    act: 2,
+    cost: 2,
+    prereq: ['autopsy_gray'],
+    officer: 'helena',
+    summary: 'Dissecar a carapaça hiperdensa e as glândulas bio-ácidas do monstro insetoide gigante.',
+    unlocks: ['Oficina: Armadura de Quitina (+45 HP)', '+15% precisão contra Predadores Carmesins'],
+    dossier: {
+      code: 'DOSSIÊ S94-07 // BIOLOGIA XENO-ALFA',
+      date: 'OUTUBRO 1994',
+      text: 'Diferente dos Grays clonados, o Predador Carmesim é uma arma biológica de terror. Seu exoesqueleto vermelho-e-obsidiana possui camadas cruzadas de quitina metálica capazes de dissipar impacto de plasma e estilhaços. Suas mandíbulas secretam um bio-ácido corrosivo de curto alcance. Ferro já está moldando placas dessa carapaça na nossa blindagem mais resistente até hoje.',
+    },
+  },
+  {
     id: 'alien_alloys',
     title: 'Ligas Alienígenas & Blindagem',
     act: 1,
@@ -249,6 +264,14 @@ export const CRAFTABLES = [
     desc: 'Aumenta a saúde máxima de um soldado em +25 HP.',
     reqResearch: 'alien_alloys',
     cost: { isotope: 0, alloys: 2, funds: 90 },
+  },
+  {
+    id: 'armor_chitin',
+    name: 'Armadura de Quitina Carmesim',
+    category: 'squad',
+    desc: 'Blindagem pesada forjada da carapaça do Predador Carmesim (+45 HP total, ou +20 HP sobre o Colete de Liga).',
+    reqResearch: 'autopsy_chryssalid',
+    cost: { isotope: 1, alloys: 3, funds: 140 },
   },
   {
     id: 'plasma_rifle_craft',

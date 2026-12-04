@@ -764,6 +764,7 @@ export default function HQScreen({
               <div className="stock-summary">
                 <strong>Estoque para Equipar no Quartel:</strong>
                 <span>🛡️ Coletes de Liga: <b>{campaign.inventory.armor_alloy || 0}</b></span>
+                <span>🪲 Quitina Carmesim: <b>{campaign.inventory.armor_chitin || 0}</b></span>
                 <span>⚡ Rifles de Plasma S-94: <b>{campaign.inventory.plasma_rifle_craft || 0}</b></span>
               </div>
             </section>
@@ -880,7 +881,7 @@ export default function HQScreen({
                             </span>
                           </div>
                           <div className="roster-meta">
-                            HP {s.maxHp} {s.armorUpgraded ? '(+LIGA)' : ''} • TU {s.maxTu} • MIRA {s.accuracy} • ABATES {s.kills}
+                            HP {s.maxHp} {s.chitinUpgraded ? '(+QUITINA)' : s.armorUpgraded ? '(+LIGA)' : ''} • TU {s.maxTu} • MIRA {s.accuracy} • ABATES {s.kills}
                           </div>
                           <div className="roster-wpn-chip">
                             <img
@@ -910,7 +911,7 @@ export default function HQScreen({
                                 {s.activeInSquad ? 'MOVER P/ RESERVA' : 'ESCALAR P/ FALCÃO-1'}
                               </button>
                             )}
-                            {!s.armorUpgraded && (campaign.inventory.armor_alloy || 0) > 0 && (
+                            {!s.armorUpgraded && !s.chitinUpgraded && (campaign.inventory.armor_alloy || 0) > 0 && (
                               <button
                                 className="retro-btn sm toggled"
                                 onClick={() => {
@@ -919,6 +920,17 @@ export default function HQScreen({
                                 }}
                               >
                                 🛡️ EQUIPAR COLETE (+25 HP)
+                              </button>
+                            )}
+                            {!s.chitinUpgraded && (campaign.inventory.armor_chitin || 0) > 0 && (
+                              <button
+                                className="retro-btn sm fire"
+                                onClick={() => {
+                                  sfx.playKneel();
+                                  onEquipSoldier(s.id, 'armor_chitin');
+                                }}
+                              >
+                                🪲 EQUIPAR QUITINA (+{s.armorUpgraded ? 20 : 45} HP)
                               </button>
                             )}
                             {s.weaponId !== 'plasma_rifle' && (campaign.inventory.plasma_rifle_craft || 0) > 0 && (

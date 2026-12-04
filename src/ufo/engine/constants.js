@@ -285,6 +285,21 @@ export const WEAPONS = {
       auto: { label: 'Auto', tuPct: 0.42, minTu: 24, accMult: 0.44, shots: 3, minDmg: 26, maxDmg: 38 },
     },
   },
+  bio_acid: {
+    id: 'bio_acid',
+    name: 'Jato Bio-Ácido',
+    shortName: 'ÁCIDO',
+    maxAmmo: 999,
+    infiniteAmmo: true,
+    projectileColor: '#7dff2a',
+    projectileType: 'plasma',
+    sound: 'plasma',
+    wallBonusDmg: 15,
+    modes: {
+      snap: { label: 'Snap', tuPct: 0.22, minTu: 14, accMult: 0.78, shots: 1, minDmg: 34, maxDmg: 52 },
+      aimed: { label: 'Aimed', tuPct: 0.44, minTu: 26, accMult: 1.08, shots: 1, minDmg: 40, maxDmg: 58 },
+    },
+  },
 };
 
 export const GRENADE_SPEC = {

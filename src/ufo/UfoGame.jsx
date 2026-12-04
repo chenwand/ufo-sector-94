@@ -255,6 +255,7 @@ export default function UfoGame({
         ufoTypeId: campaignMission?.ufoTypeId || null,
         alienCount: campaignMission?.alienCount || 6,
         accuracyBonus: campaignMission?.accuracyBonus || 0,
+        chryssalidBonus: campaignMission?.chryssalidBonus || 0,
         fromInterception: campaignMission?.kind === 'crash_site',
       });
       recomputeVisibility(mission.grid, mission.units);

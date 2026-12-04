@@ -73,6 +73,7 @@ function buildMission(seed, options) {
     ufoClass: rawClass = null,
     alienCount = 6,
     accuracyBonus = 0,
+    chryssalidBonus = 0,
     fromInterception = false,
   } = options;
 
@@ -613,6 +614,7 @@ function buildMission(seed, options) {
       hp: tpl.maxHp,
       tu: tpl.maxTu,
       accuracy: (tpl.accuracy || 66) + accuracyBonus,
+      chryssalidAccBonus: chryssalidBonus,
       ammo: weapon.maxAmmo,
       grenades: tpl.grenades ?? 2,
       medikits: tpl.medikits ?? 0,
@@ -749,7 +751,7 @@ function buildMission(seed, options) {
       displayName = 'Predador Carmesim';
       role = 'Monstro Insetoide Alfa';
       rank = 'ALF';
-      weaponId = 'plasma_rifle';
+      weaponId = 'bio_acid';
       baseHp = 86;
       maxTu = 66;
       accuracy = 64;

@@ -164,10 +164,13 @@ export function computeHitChance(grid, shooter, targetX, targetY, modeKey, targe
     chance -= (dist - 3) * 3.2;
   }
 
-  // Cover & target stance penalties
+  // Cover, species autopsy bonus & target stance penalties
   if (targetUnit) {
     chance -= cover;
     if (targetUnit.kneeling) chance -= 12;
+    if (targetUnit.species === 'chryssalid' && shooter.chryssalidAccBonus) {
+      chance += shooter.chryssalidAccBonus;
+    }
   } else {
     // Shooting terrain/wall directly is slightly easier
     chance += 12;

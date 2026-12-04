@@ -437,11 +437,18 @@ export function equipSoldierUpgrade(prev, soldierId, upgradeType) {
   const sol = c.roster.find((r) => r.id === soldierId && r.status !== 'kia');
   if (!sol) return c;
 
-  if (upgradeType === 'armor_alloy' && !sol.armorUpgraded && (c.inventory.armor_alloy || 0) > 0) {
+  if (upgradeType === 'armor_alloy' && !sol.armorUpgraded && !sol.chitinUpgraded && (c.inventory.armor_alloy || 0) > 0) {
     c.inventory.armor_alloy -= 1;
     sol.armorUpgraded = true;
     sol.maxHp += 25;
     c.hqLog.unshift(`🛡️ ${sol.name} equipou Colete de Liga Alienígena (+25 HP)!`);
+  } else if (upgradeType === 'armor_chitin' && !sol.chitinUpgraded && (c.inventory.armor_chitin || 0) > 0) {
+    c.inventory.armor_chitin -= 1;
+    const hpGain = sol.armorUpgraded ? 20 : 45;
+    sol.armorUpgraded = true;
+    sol.chitinUpgraded = true;
+    sol.maxHp += hpGain;
+    c.hqLog.unshift(`🪲 ${sol.name} equipou Armadura de Quitina Carmesim (+${hpGain} HP)!`);
   } else if (
     upgradeType === 'plasma_rifle_craft' &&
     sol.weaponId !== 'plasma_rifle' &&

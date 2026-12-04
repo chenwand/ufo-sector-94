@@ -27,7 +27,7 @@ function scoreCoverTile(grid, x, y, threatX, threatY) {
   return score;
 }
 
-// Compute a list of atomic actions for a single Sectoid's turn:
+// Compute a list of atomic actions for a single alien's turn:
 // Each action: { type: 'move', path: [...] } | { type: 'shoot', targetX, targetY, modeKey }
 export function planAlienAction(grid, units, alien) {
   if (!alien.alive || alien.tu < 4) return null;
@@ -39,6 +39,62 @@ export function planAlienAction(grid, units, alien) {
   // 1. Find all visible alive X-COM targets
   const xcomUnits = units.filter((u) => u.team === 'xcom' && u.alive);
   const visibleTargets = xcomUnits.filter((s) => canUnitSeeUnit(grid, alien, s));
+
+  // Dedicated aggressive predator AI for the giant Predador Carmesim (chryssalid)!
+  if (alien.species === 'chryssalid') {
+    const nearest = xcomUnits.reduce((best, s) => {
+      const d = Math.hypot(s.x - alien.x, s.y - alien.y);
+      return !best || d < best.d ? { s, d } : best;
+    }, null);
+
+    if (visibleTargets.length > 0) {
+      const closestVis = visibleTargets.reduce((best, s) => {
+        const d = Math.hypot(s.x - alien.x, s.y - alien.y);
+        return !best || d < best.d ? { s, d } : best;
+      }, null);
+      const target = closestVis.s;
+      alien.lastKnownTarget = { x: target.x, y: target.y };
+
+      // If far (> 4.5 tiles) and has plenty of TU, rush aggressively to close distance BEFORE striking!
+      if (closestVis.d > 4.5 && alien.tu >= snapTu + 12) {
+        const rushBudget = Math.min(36, alien.tu - snapTu);
+        const res = findPath(grid, units, alien.x, alien.y, target.x, target.y, alien.id, 18);
+        if (res && res.path.length > 1) {
+          const steps = res.path.slice(0, -1).filter((st) => st.cumTu <= rushBudget);
+          if (steps.length > 0) {
+            return { type: 'move', path: steps };
+          }
+        }
+      }
+
+      // Close or ready to spit bio-acid!
+      const info = computeHitChance(grid, alien, target.x, target.y, 'snap', target);
+      if (!info.blocked) {
+        if (closestVis.d <= 5.5 && alien.tu >= snapTu) {
+          return { type: 'shoot', targetX: target.x, targetY: target.y, modeKey: 'snap' };
+        }
+        if (alien.tu >= aimedTu) {
+          return { type: 'shoot', targetX: target.x, targetY: target.y, modeKey: 'aimed' };
+        }
+        if (alien.tu >= snapTu) {
+          return { type: 'shoot', targetX: target.x, targetY: target.y, modeKey: 'snap' };
+        }
+      }
+    }
+
+    // Predator scent tracking: hunts nearest soldier within 20 tiles relentlessly!
+    const huntBudget = Math.min(36, Math.max(0, alien.tu - 6));
+    if (huntBudget >= 6 && nearest && nearest.d <= 20) {
+      const res = findPath(grid, units, alien.x, alien.y, nearest.s.x, nearest.s.y, alien.id, 20);
+      if (res && res.path.length > 1) {
+        const steps = res.path.slice(0, -1).filter((st) => st.cumTu <= huntBudget);
+        if (steps.length > 0) {
+          return { type: 'move', path: steps };
+        }
+      }
+    }
+    return null;
+  }
 
   if (visibleTargets.length > 0) {
     // Pick best target (highest hit chance / closest)
