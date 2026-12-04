@@ -27,6 +27,10 @@ export const ART_MANIFEST = {
     hangar: true, // /ufo-art/hangar_aguia.jpg
     bunker: true, // /ufo-art/briefing_bunker.jpg
     dam: true, // /ufo-art/briefing_dam.jpg
+    intro1994: true, // /ufo-art/cutscene_intro_1994.jpg
+    falcaoLanding: true, // /ufo-art/cutscene_falcao_landing.jpg
+    act2Harvest: true, // /ufo-art/cutscene_act2_harvest.jpg
+    act3Signal: true, // /ufo-art/cutscene_act3_signal.jpg
   },
   base: {
     overview: true, // /ufo-art/base_overview.jpg

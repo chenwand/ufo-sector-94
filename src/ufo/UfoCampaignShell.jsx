@@ -1,9 +1,12 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { UFO_TYPES, SECTOR_ZONES } from './campaign/campaignData';
+import { CAMPAIGN_CUTSCENES, buildLandingCutscene } from './campaign/cutscenesData';
 import {
   createNewCampaign,
   loadCampaign,
   saveCampaign,
+  listSaveSlots,
+  setActiveSaveSlot,
   advanceRadarScan,
   applyInterceptionOutcome,
   applyBattleResult,
@@ -21,6 +24,7 @@ import {
   resolveDilemma,
 } from './campaign/campaignState';
 import HQScreen from './components/HQScreen';
+import CutscenePlayer from './components/CutscenePlayer';
 import UfoGame from './UfoGame';
 import { ART_MANIFEST, assetUrl } from './renderer/artManifest';
 import { sfx } from './audio/sfx';
@@ -29,10 +33,14 @@ import './UfoGame.css';
 import './components/HQScreen.css';
 
 export default function UfoCampaignShell({ onSwitchGame }) {
-  const [savedCampaign, setSavedCampaign] = useState(() => loadCampaign());
+  const [selectedSlot, setSelectedSlot] = useState(1);
+  const [saveSlots, setSaveSlots] = useState(() => listSaveSlots());
+  const [savedCampaign, setSavedCampaign] = useState(() => loadCampaign(1));
   const [campaign, setCampaign] = useState(null);
   const [screen, setScreen] = useState('menu'); // 'menu' | 'hq' | 'battle' | 'skirmish'
   const [skirmishOrigin, setSkirmishOrigin] = useState('menu'); // 'menu' | 'hq'
+  const [activeCutscene, setActiveCutscene] = useState(null); // { cutscene, onDone }
+  const prevActRef = useRef(null);
   const [activeContact, setActiveContact] = useState(null);
 
   const [musicEnabled, setMusicEnabled] = useState(true);
@@ -72,36 +80,93 @@ export default function UfoCampaignShell({ onSwitchGame }) {
     if (musicEnabled) music.start();
   }, [musicEnabled]);
 
+  const handleSelectSlot = (slot) => {
+    setActiveSaveSlot(slot);
+    setSelectedSlot(slot);
+    setSavedCampaign(loadCampaign(slot));
+    setSaveSlots(listSaveSlots());
+    sfx.playUiClick();
+  };
+
   const handleContinueCampaign = () => {
-    const loaded = loadCampaign();
+    setActiveSaveSlot(selectedSlot);
+    const loaded = loadCampaign(selectedSlot);
     if (!loaded) return;
     sfx.playTurnChime();
+    music.setMood('hq');
     startMusicIfEnabled();
+    prevActRef.current = loaded.act || 1;
     setCampaign(loaded);
     setScreen('hq');
   };
 
   const handleStartNewCampaign = (difficulty) => {
+    setActiveSaveSlot(selectedSlot);
     const fresh = createNewCampaign(difficulty);
-    saveCampaign(fresh);
+    saveCampaign(fresh, selectedSlot);
     setSavedCampaign(fresh);
+    setSaveSlots(listSaveSlots());
+    prevActRef.current = fresh.act || 1;
     setCampaign(fresh);
     sfx.playTurnChime();
+    music.setMood('hq');
     startMusicIfEnabled();
     setScreen('hq');
+    setActiveCutscene({
+      cutscene: CAMPAIGN_CUTSCENES.intro_1994,
+      onDone: () => setActiveCutscene(null),
+    });
   };
 
   const handleOpenMenu = () => {
     sfx.playUiClick();
-    setSavedCampaign(loadCampaign());
+    music.setMood('hq');
+    setSaveSlots(listSaveSlots());
+    setSavedCampaign(loadCampaign(selectedSlot));
     setActiveContact(null);
+    setActiveCutscene(null);
     setScreen('menu');
   };
 
   const handleLaunchMission = (contact) => {
     setActiveContact(contact);
-    setScreen('battle');
+    const isHighAlert = contact.kind === 'base_defense' || contact.kind === 'final_bunker';
+    music.setMood(isHighAlert ? 'alert' : 'combat');
+    if (contact.kind === 'base_defense') {
+      setScreen('battle');
+      return;
+    }
+    const readySquad = (campaign?.roster || []).filter((s) => s.activeInSquad && s.status === 'ready');
+    setActiveCutscene({
+      cutscene: buildLandingCutscene(contact, readySquad),
+      onDone: () => {
+        setActiveCutscene(null);
+        setScreen('battle');
+      },
+    });
   };
+
+  // Trigger Act II / Act III cinematic transitions automatically when campaign.act advances!
+  const applyCampaignUpdate = useCallback((updater) => {
+    setCampaign((prev) => {
+      const next = updater(prev);
+      if (next && prev && next.act > prev.act && prevActRef.current !== next.act) {
+        prevActRef.current = next.act;
+        if (next.act === 2) {
+          setActiveCutscene({
+            cutscene: CAMPAIGN_CUTSCENES.act2_harvest,
+            onDone: () => setActiveCutscene(null),
+          });
+        } else if (next.act === 3) {
+          setActiveCutscene({
+            cutscene: CAMPAIGN_CUTSCENES.act3_signal,
+            onDone: () => setActiveCutscene(null),
+          });
+        }
+      }
+      return next;
+    });
+  }, []);
 
   const handleMissionComplete = (battleResult) => {
     if (!campaign || !activeContact) {
@@ -111,7 +176,9 @@ export default function UfoCampaignShell({ onSwitchGame }) {
     const updated = applyBattleResult(campaign, activeContact, battleResult);
     setCampaign(updated);
     setSavedCampaign(updated);
+    setSaveSlots(listSaveSlots());
     setActiveContact(null);
+    music.setMood('hq');
     setScreen('hq');
   };
 
@@ -150,6 +217,17 @@ export default function UfoCampaignShell({ onSwitchGame }) {
     return campaign.roster.filter((s) => s.activeInSquad && s.status === 'ready');
   }, [campaign, activeContact]);
 
+  // 0. CINEMATIC CUTSCENE OVERLAY (Intro 1994, Act Transitions, Falcão-1 Landing Sequence!)
+  if (activeCutscene) {
+    return (
+      <CutscenePlayer
+        key={activeCutscene.cutscene.id}
+        cutscene={activeCutscene.cutscene}
+        onFinish={() => activeCutscene.onDone?.()}
+      />
+    );
+  }
+
   // 1. BATTLESCAPE (CAMPAIGN OPERATION)
   if (screen === 'battle' && campaign && activeMissionConfig) {
     return (
@@ -161,6 +239,7 @@ export default function UfoCampaignShell({ onSwitchGame }) {
         onReturnToHQ={() => {
           sfx.stopAmbience();
           sfx.playUiClick();
+          music.setMood('hq');
           setActiveContact(null);
           setScreen('hq');
         }}
@@ -196,28 +275,34 @@ export default function UfoCampaignShell({ onSwitchGame }) {
     return (
       <HQScreen
         campaign={campaign}
-        onAdvanceRadar={() => setCampaign((c) => advanceRadarScan(c))}
+        onAdvanceRadar={() => applyCampaignUpdate((c) => advanceRadarScan(c))}
         onInterceptionComplete={(contactId, outcome) =>
-          setCampaign((c) => applyInterceptionOutcome(c, contactId, outcome))
+          applyCampaignUpdate((c) => applyInterceptionOutcome(c, contactId, outcome))
         }
         onLaunchMission={handleLaunchMission}
-        onSelectResearch={(rid) => setCampaign((c) => setActiveResearch(c, rid))}
-        onMarkDossierRead={(rid) => setCampaign((c) => markDossierRead(c, rid))}
-        onCraftItem={(cid) => setCampaign((c) => craftItem(c, cid))}
-        onEquipSoldier={(sid, upg) => setCampaign((c) => equipSoldierUpgrade(c, sid, upg))}
-        onToggleSoldierActive={(sid) => setCampaign((c) => toggleSoldierActive(c, sid))}
-        onRecruit={() => setCampaign((c) => recruitSoldier(c))}
-        onRenameSoldier={(sid, name) => setCampaign((c) => renameSoldier(c, sid, name))}
-        onInterrogatePrisoner={(pid) => setCampaign((c) => interrogatePrisoner(c, pid))}
-        onReinforceContainment={() => setCampaign((c) => reinforceContainment(c))}
-        onProcessLoot={(lid, act) => setCampaign((c) => processLootItem(c, lid, act))}
-        onDismissBreakout={() => setCampaign((c) => dismissBreakoutEvent(c))}
-        onResolveDilemma={(did, chId) => setCampaign((c) => resolveDilemma(c, did, chId))}
+        onSelectResearch={(rid) => applyCampaignUpdate((c) => setActiveResearch(c, rid))}
+        onMarkDossierRead={(rid) => applyCampaignUpdate((c) => markDossierRead(c, rid))}
+        onCraftItem={(cid) => applyCampaignUpdate((c) => craftItem(c, cid))}
+        onEquipSoldier={(sid, upg) => applyCampaignUpdate((c) => equipSoldierUpgrade(c, sid, upg))}
+        onToggleSoldierActive={(sid) => applyCampaignUpdate((c) => toggleSoldierActive(c, sid))}
+        onRecruit={() => applyCampaignUpdate((c) => recruitSoldier(c))}
+        onRenameSoldier={(sid, name) => applyCampaignUpdate((c) => renameSoldier(c, sid, name))}
+        onInterrogatePrisoner={(pid) => applyCampaignUpdate((c) => interrogatePrisoner(c, pid))}
+        onReinforceContainment={() => applyCampaignUpdate((c) => reinforceContainment(c))}
+        onProcessLoot={(lid, act) => applyCampaignUpdate((c) => processLootItem(c, lid, act))}
+        onDismissBreakout={() => applyCampaignUpdate((c) => dismissBreakoutEvent(c))}
+        onResolveDilemma={(did, chId) => applyCampaignUpdate((c) => resolveDilemma(c, did, chId))}
         onResetCampaign={handleOpenMenu}
         onQuickSkirmish={() => {
           sfx.playUiClick();
           setSkirmishOrigin('hq');
-          setScreen('skirmish');
+          setActiveCutscene({
+            cutscene: buildLandingCutscene({ id: 'skirmish', label: 'COMBATE RÁPIDO — SETOR 94' }, []),
+            onDone: () => {
+              setActiveCutscene(null);
+              setScreen('skirmish');
+            },
+          });
         }}
         onSwitchGame={onSwitchGame}
         musicEnabled={musicEnabled}
@@ -254,13 +339,41 @@ export default function UfoCampaignShell({ onSwitchGame }) {
           o Sinal alcance o espaço profundo.
         </p>
 
+        {/* 3 Campaign Save Slots Selector */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 10 }}>
+          {saveSlots.map((sl) => (
+            <button
+              key={sl.slot}
+              type="button"
+              onClick={() => handleSelectSlot(sl.slot)}
+              className={`retro-btn sm ${selectedSlot === sl.slot ? 'toggled' : ''}`}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'flex-start',
+                padding: '6px 8px',
+                borderColor: selectedSlot === sl.slot ? '#5cff9d' : undefined,
+              }}
+            >
+              <strong style={{ fontSize: 11, color: selectedSlot === sl.slot ? '#5cff9d' : '#cfe3f5' }}>
+                💾 SLOT {sl.slot}
+              </strong>
+              <small style={{ fontSize: 10, color: '#94a3b8' }}>
+                {sl.exists
+                  ? `Dia ${sl.day} · Ato ${sl.act} (${sl.difficulty === 'classic' ? 'Clás.' : 'Tát.'})`
+                  : 'Vazio'}
+              </small>
+            </button>
+          ))}
+        </div>
+
         {savedCampaign && !savedCampaign.ending && (
           <button
             className="retro-btn launch-btn"
             style={{ marginBottom: '10px' }}
             onClick={handleContinueCampaign}
           >
-            ▶ CONTINUAR CAMPANHA — DIA {savedCampaign.day} • ATO {savedCampaign.act} • SINAL{' '}
+            ▶ CONTINUAR SLOT {selectedSlot} — DIA {savedCampaign.day} • ATO {savedCampaign.act} • SINAL{' '}
             {savedCampaign.signalMeter}% ({savedCampaign.difficulty === 'classic' ? 'CLÁSSICO' : 'TÁTICO'})
           </button>
         )}
@@ -290,10 +403,28 @@ export default function UfoCampaignShell({ onSwitchGame }) {
             onClick={() => {
               sfx.playUiClick();
               setSkirmishOrigin('menu');
-              setScreen('skirmish');
+              setActiveCutscene({
+                cutscene: buildLandingCutscene({ id: 'skirmish', label: 'FAZENDA NOTURNA — SETOR 94' }, []),
+                onDone: () => {
+                  setActiveCutscene(null);
+                  setScreen('skirmish');
+                },
+              });
             }}
           >
             ⚔️ BATALHA RÁPIDA (FAZENDA NOTURNA AVULSA)
+          </button>
+          <button
+            className="retro-btn"
+            onClick={() => {
+              sfx.playUiClick();
+              setActiveCutscene({
+                cutscene: CAMPAIGN_CUTSCENES.intro_1994,
+                onDone: () => setActiveCutscene(null),
+              });
+            }}
+          >
+            🎬 VER ABERTURA
           </button>
           {onSwitchGame && (
             <button className="retro-btn" onClick={onSwitchGame}>

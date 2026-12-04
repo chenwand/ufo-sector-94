@@ -148,6 +148,13 @@ export default function UfoGame({
   const [dropshipPanic, setDropshipPanic] = useState(null); // { unitId, unitName, turnsLeft }
   const [crtEnabled, setCrtEnabled] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [showQuickTips, setShowQuickTips] = useState(() => {
+    try {
+      return typeof window !== 'undefined' && !window.localStorage.getItem('ufo_s94_tips_seen');
+    } catch {
+      return false;
+    }
+  });
   const [skirmishBiomeIdx, setSkirmishBiomeIdx] = useState(0);
   const skirmishBiomeIdxRef = useRef(0);
 
@@ -541,6 +548,11 @@ export default function UfoGame({
               const am = applyAlienMoraleEvent(g.units, 'alien_killed', hu);
               if (am.leaderKilled) {
                 pushLog('🟣 Elo telepático quebrado! A moral dos alienígenas despencou!', 'hit');
+              }
+              if (shooter.team === 'xcom') {
+                const quips = ['"Alvo neutralizado!"', '"Hostil no chão!"', '"Menos um!"', '"Contato eliminado!"'];
+                const q = quips[(shooter.kills || 0) % quips.length];
+                pushLog(`📻 ${shooter.name}: ${q}`, 'info');
               }
             } else {
               sfx.playSoldierHurt();
@@ -2104,6 +2116,39 @@ export default function UfoGame({
         )}
 
         {/* Dramatic Reaction Fire Alert Pill */}
+        {phase === 'player' && hud?.turn === 1 && showQuickTips && !dropshipPanic && actionMode === 'move' && (
+          <div
+            className="aim-banner"
+            style={{
+              top: 12,
+              background: 'rgba(8, 22, 34, 0.92)',
+              borderColor: 'rgba(92, 255, 157, 0.5)',
+              maxWidth: '92vw',
+            }}
+          >
+            <span style={{ fontSize: 12 }}>
+              💡 <strong>Dica S-94:</strong> Guarde TU p/ Tiro de Reação · Suba em Mezaninos (+15% mira) · Use{' '}
+              <strong>⚡ Atordoar</strong> p/ capturar aliens vivos!
+            </span>
+            <button
+              className="aim-cancel-btn"
+              onClick={() => {
+                setShowQuickTips(false);
+                try {
+                  window.localStorage.setItem('ufo_s94_tips_seen', '1');
+                } catch {
+                  // Ignore storage errors
+                }
+                sfx.playUiClick();
+              }}
+              title="Dispensar dica"
+              aria-label="Dispensar dica"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
         {reactionAlert && (
           <div className={`reaction-alert-banner ${reactionAlert.team}`}>
             <span className="ra-bolt">⚡</span>

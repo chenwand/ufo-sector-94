@@ -10,6 +10,44 @@ import {
 } from './campaignData.js';
 
 const SAVE_KEY = 'ufo_sector94_campaign_v1';
+let activeSlot = 1;
+
+function slotKey(slot = activeSlot) {
+  return slot === 1 ? SAVE_KEY : `ufo_sector94_campaign_slot_${slot}`;
+}
+
+export function setActiveSaveSlot(slot) {
+  activeSlot = Math.max(1, Math.min(3, Number(slot) || 1));
+}
+
+export function getActiveSaveSlot() {
+  return activeSlot;
+}
+
+export function listSaveSlots() {
+  return [1, 2, 3].map((slot) => {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) {
+        return { slot, exists: false };
+      }
+      const raw = window.localStorage.getItem(slotKey(slot));
+      if (!raw) return { slot, exists: false };
+      const parsed = JSON.parse(raw);
+      return {
+        slot,
+        exists: true,
+        day: parsed.day || 1,
+        act: parsed.act || 1,
+        signalMeter: parsed.signalMeter || 0,
+        difficulty: parsed.difficulty || 'classic',
+        ending: parsed.ending || null,
+        missionsCompleted: parsed.missionsCompleted || 0,
+      };
+    } catch {
+      return { slot, exists: false };
+    }
+  });
+}
 
 export function createNewCampaign(difficulty = 'classic') {
   const roster = INITIAL_SQUAD_TEMPLATES.map((tpl) => ({
@@ -88,20 +126,20 @@ export function createNewCampaign(difficulty = 'classic') {
   };
 }
 
-export function saveCampaign(state) {
+export function saveCampaign(state, slot = activeSlot) {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+      window.localStorage.setItem(slotKey(slot), JSON.stringify(state));
     }
   } catch {
     // Ignore storage quota errors
   }
 }
 
-export function loadCampaign() {
+export function loadCampaign(slot = activeSlot) {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      const raw = window.localStorage.getItem(SAVE_KEY);
+      const raw = window.localStorage.getItem(slotKey(slot));
       if (raw) return JSON.parse(raw);
     }
   } catch {
@@ -110,10 +148,10 @@ export function loadCampaign() {
   return null;
 }
 
-export function clearCampaign() {
+export function clearCampaign(slot = activeSlot) {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.removeItem(SAVE_KEY);
+      window.localStorage.removeItem(slotKey(slot));
     }
   } catch {
     // Ignore
@@ -729,6 +767,25 @@ export function processLootItem(prev, lootId, action = 'sell') {
   const idx = c.capturedLoot.findIndex((x) => x.id === lootId);
   if (idx < 0) return c;
   const item = c.capturedLoot[idx];
+
+  if (action === 'equip') {
+    const isPlasma = item.itemId === 'plasma_rifle' || item.itemId === 'plasma_pistol' || item.itemId === 'heavy_plasma';
+    if (!isPlasma || !c.research?.completed?.includes('plasma_weapons')) return c;
+    c.capturedLoot.splice(idx, 1);
+    const target = c.roster.find(
+      (r) => r.status !== 'kia' && r.weaponId !== 'plasma_rifle'
+    );
+    if (target) {
+      target.weaponId = item.itemId === 'plasma_pistol' ? 'plasma_pistol' : 'plasma_rifle';
+      c.hqLog.unshift(`⚡ ESPÓLIO EQUIPADO: ${item.name} entregue diretamente a ${target.name}!`);
+    } else {
+      c.inventory.plasma_rifle_craft = (c.inventory.plasma_rifle_craft || 0) + 1;
+      c.hqLog.unshift(`⚡ ESPÓLIO: ${item.name} calibrado e enviado ao arsenal do Quartel.`);
+    }
+    saveCampaign(c);
+    return c;
+  }
+
   c.capturedLoot.splice(idx, 1);
   if (action === 'salvage') {
     c.resources.alloys += item.alloyYield || 1;

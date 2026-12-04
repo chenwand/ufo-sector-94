@@ -925,7 +925,24 @@ export default function HQScreen({
                             Venda: +${item.sellValue} · Desmonte: +{item.alloyYield} Ligas, +{item.isotopeYield} Iso
                           </small>
                         </div>
-                        <div style={{ display: 'flex', gap: 6 }}>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          {(item.itemId === 'plasma_rifle' || item.itemId === 'plasma_pistol' || item.itemId === 'heavy_plasma') && (
+                            <button
+                              className="retro-btn sm fire"
+                              disabled={!campaign.research.completed.includes('plasma_weapons')}
+                              title={
+                                campaign.research.completed.includes('plasma_weapons')
+                                  ? 'Calibrar e equipar esta arma alienígena em um soldado'
+                                  : 'Requer pesquisa Armas de Plasma concluída no Lab'
+                              }
+                              onClick={() => {
+                                sfx.playReload();
+                                onProcessLoot?.(item.id, 'equip');
+                              }}
+                            >
+                              ⚡ EQUIPAR
+                            </button>
+                          )}
                           <button
                             className="retro-btn sm"
                             onClick={() => {

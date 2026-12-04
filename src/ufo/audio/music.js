@@ -7,6 +7,7 @@ class DarkSynthMusic {
     this.masterGain = null;
     this.playing = false;
     this.enabled = true;
+    this.mood = 'combat'; // 'hq' | 'combat' | 'alert'
     this.step = 0;
     this.timerId = null;
     this.padOscs = [];
@@ -41,6 +42,15 @@ class DarkSynthMusic {
     }
   }
 
+  setMood(nextMood = 'combat') {
+    if (this.mood === nextMood) return;
+    this.mood = nextMood;
+    if (this.playing && this.enabled) {
+      this.stop();
+      this.start();
+    }
+  }
+
   start() {
     if (!this.enabled || this.playing) return;
     const ctx = this._ensureCtx();
@@ -49,33 +59,73 @@ class DarkSynthMusic {
     this.playing = true;
     this._startNightPad();
 
-    // 1994 X-COM Battlescape suspenseful D-minor / Phrygian pulse (92 BPM -> 8th note = 326ms)
-    const bassPattern = [
-      73.42, 0, 73.42, 77.78, 0, 73.42, 87.31, 0,
-      73.42, 0, 69.30, 0, 73.42, 0, 65.41, 0,
-      73.42, 0, 73.42, 87.31, 0, 82.41, 77.78, 0,
-      73.42, 0, 65.41, 0, 69.30, 0, 0, 0,
-    ];
-    const eerieLead = [
-      0, 0, 0, 0, 587.33, 0, 622.25, 0,
-      0, 0, 0, 0, 0, 0, 554.37, 0,
-      0, 0, 0, 0, 0, 0, 440.0, 0,
-      466.16, 0, 0, 0, 0, 0, 0, 0,
-    ];
+    const MOODS = {
+      hq: {
+        stepMs: 390, // Slower, investigatory 1994 Geoscape / X-Files suspense (~77 BPM)
+        bass: [
+          73.42, 0, 0, 0, 82.41, 0, 0, 0,
+          65.41, 0, 0, 0, 69.3, 0, 0, 0,
+          73.42, 0, 0, 87.31, 0, 0, 82.41, 0,
+          65.41, 0, 0, 0, 0, 0, 0, 0,
+        ],
+        lead: [
+          0, 0, 587.33, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 523.25, 0, 0, 0,
+          0, 0, 659.25, 0, 0, 0, 587.33, 0,
+          0, 0, 0, 0, 440.0, 0, 0, 0,
+        ],
+        leadChance: 0.78,
+        bassDur: 0.42,
+      },
+      combat: {
+        stepMs: 326, // Classic 1994 Battlescape D-minor / Phrygian pulse (92 BPM)
+        bass: [
+          73.42, 0, 73.42, 77.78, 0, 73.42, 87.31, 0,
+          73.42, 0, 69.3, 0, 73.42, 0, 65.41, 0,
+          73.42, 0, 73.42, 87.31, 0, 82.41, 77.78, 0,
+          73.42, 0, 65.41, 0, 69.3, 0, 0, 0,
+        ],
+        lead: [
+          0, 0, 0, 0, 587.33, 0, 622.25, 0,
+          0, 0, 0, 0, 0, 0, 554.37, 0,
+          0, 0, 0, 0, 0, 0, 440.0, 0,
+          466.16, 0, 0, 0, 0, 0, 0, 0,
+        ],
+        leadChance: 0.72,
+        bassDur: 0.27,
+      },
+      alert: {
+        stepMs: 238, // Urgent Red-Alert pulse (~126 BPM) for Base Defense, Bunker 1962 & Interceptions!
+        bass: [
+          73.42, 73.42, 0, 77.78, 73.42, 0, 87.31, 77.78,
+          73.42, 73.42, 0, 65.41, 69.3, 0, 73.42, 0,
+          87.31, 87.31, 0, 82.41, 77.78, 0, 73.42, 65.41,
+          73.42, 0, 77.78, 73.42, 69.3, 65.41, 73.42, 0,
+        ],
+        lead: [
+          587.33, 0, 0, 622.25, 0, 0, 698.46, 0,
+          587.33, 0, 554.37, 0, 0, 0, 440.0, 0,
+          698.46, 0, 0, 659.25, 0, 0, 622.25, 0,
+          587.33, 0, 0, 0, 466.16, 0, 0, 0,
+        ],
+        leadChance: 0.84,
+        bassDur: 0.19,
+      },
+    };
+    const cfg = MOODS[this.mood] || MOODS.combat;
 
     const tick = () => {
       if (!this.playing || !this.ctx) return;
-      const idx = this.step % bassPattern.length;
-      const bassFreq = bassPattern[idx];
-      const leadFreq = eerieLead[idx];
+      const idx = this.step % cfg.bass.length;
+      const bassFreq = cfg.bass[idx];
+      const leadFreq = cfg.lead[idx];
 
       if (bassFreq > 0) {
-        this._playBassNote(bassFreq, 0.27);
+        this._playBassNote(bassFreq, cfg.bassDur);
       }
-      if (leadFreq > 0 && Math.random() < 0.72) {
-        this._playEeriePing(leadFreq, 0.75);
+      if (leadFreq > 0 && Math.random() < cfg.leadChance) {
+        this._playEeriePing(leadFreq, this.mood === 'alert' ? 0.35 : 0.75, this.mood === 'alert' ? 0.12 : 0.14);
       }
-      // Occasional distant dark-space sonar pulse on bar downbeats
       if (idx === 0 && Math.random() < 0.55) {
         this._playEeriePing(1174.66, 0.45, 0.045);
       }
@@ -84,7 +134,7 @@ class DarkSynthMusic {
     };
 
     tick();
-    this.timerId = window.setInterval(tick, 326);
+    this.timerId = window.setInterval(tick, cfg.stepMs);
   }
 
   _startNightPad() {

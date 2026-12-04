@@ -1,0 +1,226 @@
+.cutscene-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  background: radial-gradient(circle at 50% 35%, rgba(8, 16, 26, 0.96), rgba(2, 5, 10, 0.99));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  animation: cutsceneFadeIn 0.35s ease-out;
+}
+
+.cutscene-stage {
+  width: min(940px, 100%);
+  background: #070d16;
+  border: 1px solid rgba(110, 160, 195, 0.35);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.85);
+}
+
+.cutscene-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 58vh;
+  overflow: hidden;
+  background: #03070d;
+}
+
+.cutscene-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  will-change: transform;
+}
+
+.cutscene-fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.kb-zoom-in .cutscene-img {
+  animation: kbZoomIn 9s ease-out forwards;
+}
+
+.kb-zoom-out .cutscene-img {
+  animation: kbZoomOut 9s ease-out forwards;
+}
+
+.kb-pan-right .cutscene-img {
+  animation: kbPanRight 9s ease-out forwards;
+}
+
+.kb-pan-left .cutscene-img {
+  animation: kbPanLeft 9s ease-out forwards;
+}
+
+.kb-landing-touchdown .cutscene-img {
+  animation: kbLandingTouchdown 4.5s ease-out forwards;
+}
+
+@keyframes kbZoomIn {
+  from { transform: scale(1.0); }
+  to { transform: scale(1.1); }
+}
+
+@keyframes kbZoomOut {
+  from { transform: scale(1.1); }
+  to { transform: scale(1.0); }
+}
+
+@keyframes kbPanRight {
+  from { transform: scale(1.09) translateX(-2.5%); }
+  to { transform: scale(1.09) translateX(2.5%); }
+}
+
+@keyframes kbPanLeft {
+  from { transform: scale(1.09) translateX(2.5%); }
+  to { transform: scale(1.09) translateX(-2.5%); }
+}
+
+@keyframes kbLandingTouchdown {
+  0% { transform: scale(1.14) translateY(-3%); }
+  22% { transform: scale(1.08) translateY(0.8%) translateX(-0.4%); }
+  28% { transform: scale(1.075) translateY(-0.5%) translateX(0.4%); }
+  35% { transform: scale(1.07) translateY(0.3%); }
+  100% { transform: scale(1.02) translateY(0); }
+}
+
+@keyframes cutsceneFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.cutscene-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(to bottom, rgba(4, 8, 14, 0.35) 0%, transparent 28%, rgba(4, 8, 14, 0.85) 100%),
+    radial-gradient(circle at center, transparent 52%, rgba(2, 5, 10, 0.72) 100%);
+}
+
+.cutscene-scanlines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.14;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 2px,
+    rgba(0, 0, 0, 0.65) 3px
+  );
+}
+
+.landing-hud-overlay {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #ffd43b;
+  text-shadow: 0 1px 4px #000;
+  pointer-events: none;
+}
+
+.landing-blink {
+  animation: landingPulse 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes landingPulse {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+
+.cutscene-pips {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+}
+
+.cutscene-pip {
+  width: 26px;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.25);
+  transition: background 0.25s;
+}
+
+.cutscene-pip.done {
+  background: rgba(92, 255, 157, 0.55);
+}
+
+.cutscene-pip.active {
+  background: #5cff9d;
+  box-shadow: 0 0 8px rgba(92, 255, 157, 0.8);
+}
+
+.cutscene-caption {
+  padding: 16px 20px 18px;
+  border-top: 2px solid #5cff9d;
+  background: linear-gradient(180deg, rgba(10, 18, 28, 0.98), rgba(6, 11, 18, 0.99));
+}
+
+.cutscene-tag {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  margin-bottom: 4px;
+}
+
+.cutscene-caption h2 {
+  margin: 0 0 8px;
+  font-size: clamp(18px, 2.4vw, 24px);
+  color: #f1f8ff;
+  letter-spacing: 0.04em;
+}
+
+.cutscene-caption p {
+  margin: 0 0 14px;
+  color: #c9d8e8;
+  font-size: clamp(13px, 1.5vw, 15px);
+  line-height: 1.55;
+  min-height: 46px;
+}
+
+.cutscene-cursor {
+  color: #5cff9d;
+  animation: landingPulse 0.45s infinite alternate;
+}
+
+.cutscene-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 720px) {
+  .cutscene-backdrop {
+    padding: 10px;
+  }
+  .cutscene-caption {
+    padding: 12px 14px 14px;
+  }
+  .cutscene-caption p {
+    min-height: 60px;
+    font-size: 13px;
+  }
+}
