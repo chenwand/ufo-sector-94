@@ -324,6 +324,27 @@ export function advanceRadarScan(prev) {
 
   checkPendingDilemma(c);
 
+  // Village Terror Mission (Civilian Rescue) from Day 3+!
+  if (
+    c.day >= 3 &&
+    !c.contacts.some((ct) => ct.kind === 'terror_site') &&
+    Math.random() < 0.28
+  ) {
+    c.contacts.unshift({
+      id: `terror_${Date.now()}`,
+      kind: 'terror_site',
+      ufoTypeId: 'harvester',
+      zoneId: 'blackout_town',
+      label: '🚨 ATAQUE DE TERROR — VILA EM BLACKOUT (RESGATE CIVIS!)',
+      x: 48,
+      y: 56,
+      seed: (Date.now() % 899999) + 3333,
+    });
+    c.hqLog.unshift(
+      '🚨 ATAQUE DE TERROR! Alienígenas invadiram a Vila em Blackout! Lance o Falcão-1 e resgate os civis!'
+    );
+  }
+
   // Alien Retaliation: Base S-94 Invasion in Act 2+ when Signal pressure is high!
   if (
     c.act >= 2 &&
@@ -483,6 +504,15 @@ export function applyBattleResult(prev, contact, battleResult) {
       c.baseDefenseCompleted = true;
       c.hqLog.unshift(
         `🛡️ BASE S-94 DEFESA VITORIOSA! Invasores repelidos (-24% Sinal, +$${fundGain}, +${alloyGain} Ligas)!`
+      );
+    } else if (contact.kind === 'terror_site') {
+      const saved = battleResult.stats?.civiliansSaved || 0;
+      const lost = battleResult.stats?.civiliansLost || 0;
+      const civFunds = saved * 45;
+      c.resources.funds += civFunds;
+      c.signalMeter = Math.max(0, Math.min(100, c.signalMeter - saved * 3 + lost * 4));
+      c.hqLog.unshift(
+        `🛟 VILA SALVA! ${saved} civil(is) resgatado(s) (+$${civFunds}, -${saved * 3}% Sinal)${lost > 0 ? ` · ${lost} perdido(s)` : ''}.`
       );
     } else {
       c.hqLog.unshift(

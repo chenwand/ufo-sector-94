@@ -33,6 +33,11 @@ if (typeof Image !== 'undefined') {
     falcaoSpriteImg = new Image();
     falcaoSpriteImg.src = assetUrl('ufo-art/sprites/falcao1.png');
   }
+  for (const ck of ['civilian', 'civilian_f', 'civilian_c']) {
+    const civImg = new Image();
+    civImg.src = assetUrl(`ufo-art/sprites/${ck}.png`);
+    hdSpriteCache[`${ck}_idle`] = civImg;
+  }
   for (const [propKey, enabled] of Object.entries(ART_MANIFEST.props)) {
     if (enabled) {
       const img = new Image();
@@ -43,6 +48,11 @@ if (typeof Image !== 'undefined') {
 }
 
 function getHdSprite(unit, pose = 'idle') {
+  if (unit.team === 'civilian') {
+    const key = `${unit.species || 'civilian'}_idle`;
+    const img = hdSpriteCache[key] || hdSpriteCache.civilian_idle;
+    return img && img.complete && img.naturalWidth > 0 ? img : null;
+  }
   let key;
   if (unit.team === 'xcom') {
     if (unit.chitinUpgraded) {
@@ -736,9 +746,9 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
     }
   }
 
-  // Parked Falcão-1 Dropship (2D Isometric Sync on SW LZ edge — hidden indoors in Base S-94!)
+  // Parked Falcão-1 Dropship (2D Isometric Sync on dynamic LZ edge — hidden indoors in Base S-94!)
   if (state.hasDropship !== false && state.biome !== 'base_s94') {
-    const ds = gridToIso(0.8, MAP_SIZE - 2.5);
+    const ds = gridToIso(state.lz?.shipX ?? 0.8, state.lz?.shipY ?? MAP_SIZE - 2.5);
     if (falcaoSpriteImg && falcaoSpriteImg.complete && falcaoSpriteImg.naturalWidth > 0) {
       ctx.drawImage(falcaoSpriteImg, Math.round(ds.x - 125), Math.round(ds.y - 118), 250, 186);
     } else {
@@ -873,12 +883,21 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
     const ex = endPos.x;
     const ey = endPos.y + TILE_H / 2 - 12;
 
-    if (actionMode === 'grenade' || actionMode === 'flare') {
-      const maxR = actionMode === 'grenade' ? GRENADE_SPEC.maxRange : FLARE_SPEC.maxRange;
+    if (actionMode === 'grenade' || actionMode === 'flare' || actionMode === 'smoke') {
+      const maxR =
+        actionMode === 'grenade'
+          ? GRENADE_SPEC.maxRange
+          : actionMode === 'smoke'
+          ? 11
+          : FLARE_SPEC.maxRange;
       const dist = Math.hypot(hoveredTile.x - selectedUnit.x, hoveredTile.y - selectedUnit.y);
       const blocked = Boolean(hitPreview?.throwBlocked);
       const ok = !blocked && dist <= maxR;
-      ctx.strokeStyle = ok ? 'rgba(255, 178, 64, 0.92)' : 'rgba(255, 65, 65, 0.78)';
+      ctx.strokeStyle = ok
+        ? actionMode === 'smoke'
+          ? 'rgba(180, 200, 220, 0.9)'
+          : 'rgba(255, 178, 64, 0.92)'
+        : 'rgba(255, 65, 65, 0.78)';
       ctx.lineWidth = 2;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
@@ -892,6 +911,8 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
         : ok
         ? actionMode === 'grenade'
           ? 'GRANADA 25TU'
+          : actionMode === 'smoke'
+          ? '🌫️ FUMAÇA 20TU'
           : 'FLARE 15TU'
         : 'FORA ALCANCE';
       ctx.font = 'bold 11px monospace';

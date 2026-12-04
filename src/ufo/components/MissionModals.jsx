@@ -223,6 +223,14 @@ export default function MissionModals({
                   <strong style={{ color: '#ffd43b' }}>{hud.stats.aliensFled}</strong>
                 </div>
               )}
+              {(hud.stats.totalCivilians || 0) > 0 && (
+                <div>
+                  <span>🛟 Civis Resgatados</span>
+                  <strong style={{ color: '#69db7c' }}>
+                    {hud.stats.civiliansSaved || 0} / {hud.stats.totalCivilians}
+                  </strong>
+                </div>
+              )}
               <div>
                 <span>Soldados Sobreviventes</span>
                 <strong>

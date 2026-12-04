@@ -398,6 +398,13 @@ export const STUN_SPEC = {
   maxStun: 68,
 };
 
+export const SMOKE_SPEC = {
+  tuCost: 20,
+  maxRange: 11,
+  radius: 2.5,
+  duration: 4,
+};
+
 export const LOOT_TU_COST = 6;
 
 export function getShotTuCost(unit, modeKey) {

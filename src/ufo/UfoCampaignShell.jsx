@@ -190,6 +190,8 @@ export default function UfoCampaignShell({ onSwitchGame }) {
     const biome =
       activeContact.kind === 'base_defense'
         ? 'base_s94'
+        : activeContact.kind === 'terror_site'
+        ? 'blackout_town'
         : activeContact.kind === 'final_bunker'
         ? 'bunker_1962'
         : zone?.biome || 'farm_night';
@@ -198,6 +200,8 @@ export default function UfoCampaignShell({ onSwitchGame }) {
         ? ufo.aliensCrash
         : activeContact.kind === 'final_bunker'
         ? 7
+        : activeContact.kind === 'terror_site'
+        ? 6
         : activeContact.kind === 'base_defense'
         ? 6
         : ufo.aliensLanded;

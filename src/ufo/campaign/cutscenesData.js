@@ -12,6 +12,7 @@ export const CAMPAIGN_CUTSCENES = {
         accent: '#5cff9d',
         kenBurns: 'zoom-in',
         fx: 'intro_beam',
+        audio: 'ufo-audio/intro_1.wav',
         sfx: 'psionic',
       },
       {
@@ -21,6 +22,7 @@ export const CAMPAIGN_CUTSCENES = {
         text: 'Abaixo das montanhas do norte, o bunker secreto reativa seus reatores. A Dra. Helena Vasconcelos prepara o Laboratório, o Eng. Ferro arma o caça Águia-1 no Hangar, e o Conselho entrega o comando total da operação a você.',
         accent: '#38bdf8',
         kenBurns: 'pan-right',
+        audio: 'ufo-audio/intro_2.wav',
         sfx: 'turn',
       },
       {
@@ -30,6 +32,7 @@ export const CAMPAIGN_CUTSCENES = {
         text: 'Abata os invasores nos céus com o Águia-1, desembarque o esquadrão com o Falcão-1 e desvende o que os alienígenas vieram buscar no Setor 94 antes que o Sinal atinja 100%.',
         accent: '#ffd43b',
         kenBurns: 'zoom-out',
+        audio: 'ufo-audio/intro_3.wav',
         sfx: 'alarm',
       },
     ],
@@ -46,6 +49,7 @@ export const CAMPAIGN_CUTSCENES = {
         accent: '#5cff9d',
         kenBurns: 'zoom-in',
         fx: 'harvest',
+        audio: 'ufo-audio/act2_1.wav',
         sfx: 'psionic',
       },
       {
@@ -71,6 +75,7 @@ export const CAMPAIGN_CUTSCENES = {
         accent: '#c084fc',
         kenBurns: 'zoom-in',
         fx: 'monolith',
+        audio: 'ufo-audio/act3_1.wav',
         sfx: 'psionic',
       },
       {
@@ -104,6 +109,7 @@ export function buildLandingCutscene(missionConfig, squad = []) {
         accent: '#ffa940',
         kenBurns: 'landing-touchdown',
         fx: 'landing',
+        audio: 'ufo-audio/landing.wav',
         sfx: 'landing',
       },
     ],

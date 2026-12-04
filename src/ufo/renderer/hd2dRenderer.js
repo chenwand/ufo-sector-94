@@ -1071,6 +1071,9 @@ export class HD2DRenderer {
       }
       if (this.dropshipGroup) {
         this.dropshipGroup.visible = state.hasDropship !== false && biome !== 'base_s94';
+        if (state.lz) {
+          this.dropshipGroup.position.set(state.lz.shipX, 0, state.lz.shipY);
+        }
       }
       const ux = state.ufo?.cx ?? 16;
       const uy = state.ufo?.cy ?? 6;
@@ -1726,6 +1729,14 @@ export class HD2DRenderer {
               const ok = dist <= FLARE_SPEC.maxRange;
               label = ok ? 'FLARE 15TU' : 'FORA ALCANCE';
               col = ok ? '#ff7b54' : '#ff4d4f';
+            }
+          } else if (actionMode === 'smoke') {
+            if (hitPreview?.throwBlocked) {
+              label = hitPreview.label || 'TETO BLOQUEIA';
+              col = '#ff4d4f';
+            } else {
+              label = '🌫️ FUMAÇA 20TU';
+              col = '#94a3b8';
             }
           } else if (actionMode === 'medikit') {
             const ok = Math.hypot(hoveredTile.x - sel.x, hoveredTile.y - sel.y) <= 1.5;

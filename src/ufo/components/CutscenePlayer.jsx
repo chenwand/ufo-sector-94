@@ -234,9 +234,29 @@ export default function CutscenePlayer({ cutscene, onFinish }) {
     } else if (sfxKey === 'turn') sfx.playTurnChime();
   }, []);
 
+  const audioRef = useRef(null);
+
   useEffect(() => {
-    if (!slide) return;
+    if (!slide) return undefined;
     playSlideSfx(slide.sfx);
+
+    // Play generated Portuguese TTS narration if available and audio is not muted
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+    if (slide.audio && !sfx.muted && typeof Audio !== 'undefined') {
+      const voice = new Audio(assetUrl(slide.audio));
+      voice.volume = 0.88;
+      voice.play().catch(() => {});
+      audioRef.current = voice;
+    }
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+    };
   }, [slideIdx, slide, playSlideSfx]);
 
   // Smooth typewriter reveal

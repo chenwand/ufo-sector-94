@@ -500,6 +500,12 @@ class TacticalAudioEngine {
     this._tone({ freqStart: 780, freqEnd: 1040, duration: 0.1, type: 'sine', volume: 0.11, delay: 0.07, wet: 0.3 });
   }
 
+  playSmokeHiss() {
+    // Pressurized tactical smoke canister pop + sustained hiss
+    this._tone({ freqStart: 280, freqEnd: 90, duration: 0.06, type: 'triangle', volume: 0.14, wet: 0.2 });
+    this._noise({ duration: 0.65, volume: 0.15, freq: 2400, freqEnd: 1100, type: 'bandpass', q: 1.1, delay: 0.04, wet: 0.45 });
+  }
+
   playTurnChime() {
     // Subtle military comm squelch + crisp turn-ready tones
     this._noise({ duration: 0.04, volume: 0.07, freq: 2800, type: 'bandpass', wet: 0.1 });

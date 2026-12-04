@@ -40,6 +40,7 @@ const CONTACT_ICON = {
   aerial_ufo: 'ufo',
   crash_site: 'fire',
   landed_ufo: 'landed',
+  terror_site: 'fire',
   base_defense: 'fire',
   final_bunker: 'monolith',
 };
@@ -54,6 +55,7 @@ const SHORT_ZONE_LABEL = {
 
 function getShortBlipLabel(ct) {
   if (ct.kind === 'base_defense') return '🚨 INVASÃO S-94';
+  if (ct.kind === 'terror_site') return '🚨 TERROR · VILA';
   if (ct.kind === 'final_bunker') return 'Bunker 62';
   const ufoShort =
     ct.ufoTypeId === 'heavy_transport'

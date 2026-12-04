@@ -6,6 +6,7 @@ import {
   TU_COSTS,
   GRENADE_SPEC,
   FLARE_SPEC,
+  SMOKE_SPEC,
   STUN_SPEC,
   LOOT_TU_COST,
   getShotTuCost,
@@ -22,6 +23,7 @@ import { findPath } from './engine/pathfinding';
 import {
   resolveSingleShot,
   resolveExplosion,
+  resolveSmokeGrenade,
   applyStunAttack,
   collectTileLoot,
   findReactionShooter,
@@ -32,6 +34,7 @@ import {
   applyAlienMoraleEvent,
   evaluateTurnStartPanic,
   evaluateAlienPanic,
+  planCivilianMove,
   resolvePsiAttack,
   isOnDropshipRamp,
   isAtMapEscapeEdge,
@@ -82,6 +85,15 @@ function advanceRoundToXcom(gameState) {
   gameState.turn += 1;
   beginTeamTurn(gameState, 'xcom');
   return processEnvironmentTick(gameState.grid, gameState.units, gameState.stats);
+}
+
+function finalizeTerrorRescue(gameState) {
+  for (const u of gameState.units) {
+    if (u.team === 'civilian' && u.alive && !u.rescued) {
+      u.rescued = true;
+      gameState.stats.civiliansSaved = (gameState.stats.civiliansSaved || 0) + 1;
+    }
+  }
 }
 
 export default function UfoGame({
@@ -364,6 +376,8 @@ export default function UfoGame({
     const aliveXcom = g.units.filter((u) => u.team === 'xcom' && u.alive).length;
 
     if (aliveAliens === 0) {
+      // Any surviving civilians in a Terror Mission are automatically rescued!
+      finalizeTerrorRescue(g);
       setPhase('victory');
       setAlienBanner('');
       setDropshipPanic(null);
@@ -893,6 +907,25 @@ export default function UfoGame({
       }
     }
 
+    // Civilian turn in Village Terror Missions: civilians flee toward Falcão-1!
+    const civilians = g.units.filter((u) => u.team === 'civilian' && u.alive);
+    for (const civ of civilians) {
+      civ.tu = civ.maxTu;
+      const steps = planCivilianMove(g.grid, g.units, civ, g.lz);
+      if (steps?.length) {
+        await moveUnitAlongPath(civ, steps, false);
+      }
+      if (civ.alive && g.hasDropship && isOnDropshipRamp(g.grid, civ.x, civ.y)) {
+        civ.alive = false;
+        civ.rescued = true;
+        g.stats.civiliansSaved = (g.stats.civiliansSaved || 0) + 1;
+        sfx.playHeal();
+        addPopup(civ.x, civ.y, '🛟 CIVIL RESGATADO!', '#69db7c');
+        pushLog(`🛟 ${civ.name} embarcou em segurança no Falcão-1!`, 'victory');
+        syncHud();
+      }
+    }
+
     recomputeVisibility(g.grid, g.units);
 
     // Check if a panicked soldier already ignited Falcão-1 last turn -> FORCED TAKEOFF!
@@ -913,7 +946,7 @@ export default function UfoGame({
     }
 
     // Classic 1994 Turn-Start Morale & Panic Checks!
-    const panicEvents = evaluateTurnStartPanic(g.grid, g.units, g.hasDropship);
+    const panicEvents = evaluateTurnStartPanic(g.grid, g.units, g.hasDropship, g.lz);
     for (const ev of panicEvents) {
       if (!ev.unit.alive) continue;
       centerCameraOn(ev.unit.x, ev.unit.y);
@@ -1148,9 +1181,14 @@ export default function UfoGame({
           (u.team === 'xcom' || g.grid[u.y][u.x].visible)
       );
       hitPreviewRef.current = computeHitChance(g.grid, sel, tileCoord.x, tileCoord.y, mode, targetUnit);
-    } else if (mode === 'grenade' || mode === 'flare') {
+    } else if (mode === 'grenade' || mode === 'flare' || mode === 'smoke') {
       previewPathRef.current = null;
-      const maxRange = mode === 'grenade' ? GRENADE_SPEC.maxRange : FLARE_SPEC.maxRange;
+      const maxRange =
+        mode === 'grenade'
+          ? GRENADE_SPEC.maxRange
+          : mode === 'smoke'
+          ? SMOKE_SPEC.maxRange
+          : FLARE_SPEC.maxRange;
       const check = canThrowTo(g.grid, sel.x, sel.y, tileCoord.x, tileCoord.y, maxRange);
       hitPreviewRef.current = check.ok
         ? null
@@ -1359,6 +1397,46 @@ export default function UfoGame({
         recomputeVisibility(g.grid, g.units);
         addPopup(tx, ty, '🔥 FLARE ACESO!', '#ff7b54');
         pushLog(`${sel.name} lançou um Sinalizador iluminando a área por ${FLARE_SPEC.durationTurns} turnos!`, 'info');
+        busyRef.current = false;
+        setActionMode('move');
+        syncHud();
+        return;
+      }
+
+      // 3C. SMOKE GRENADE MODE (Deploys thick obscuring smoke curtain: +35% cover!)
+      if (mode === 'smoke') {
+        if ((sel.smokeGrenades || 0) <= 0) return;
+        if (sel.tu < SMOKE_SPEC.tuCost) {
+          addPopup(sel.x, sel.y, `PRECISA ${SMOKE_SPEC.tuCost} TU`, '#ff6b6b');
+          return;
+        }
+        const throwCheck = canThrowTo(g.grid, sel.x, sel.y, tx, ty, SMOKE_SPEC.maxRange);
+        if (!throwCheck.ok) {
+          addPopup(tx, ty, throwCheck.label, '#ff6b6b');
+          return;
+        }
+
+        busyRef.current = true;
+        sel.tu -= SMOKE_SPEC.tuCost;
+        sel.smokeGrenades -= 1;
+        sel.facing = getDirection(sel.x, sel.y, tx, ty);
+        sfx.playThrow();
+
+        fxRef.current.projectiles.push({
+          from: { x: sel.x, y: sel.y },
+          to: { x: tx, y: ty },
+          type: 'grenade',
+          color: '#94a3b8',
+          start: performance.now(),
+          duration: 420,
+          progress: 0,
+        });
+        await sleep(420);
+
+        resolveSmokeGrenade(g.grid, tx, ty, SMOKE_SPEC.radius);
+        sfx.playSmokeHiss();
+        addPopup(tx, ty, '🌫️ CORTINA DE FUMAÇA (+35% COB)', '#cbd5e1');
+        pushLog(`🌫️ ${sel.name} lançou Granada de Fumaça (+35% cobertura na área)!`, 'info');
         busyRef.current = false;
         setActionMode('move');
         syncHud();
@@ -2174,6 +2252,8 @@ export default function UfoGame({
                   ? 'Granada'
                   : actionMode === 'flare'
                   ? 'Sinalizador'
+                  : actionMode === 'smoke'
+                  ? 'Granada de Fumaça'
                   : actionMode === 'medikit'
                   ? 'Medikit'
                   : actionMode === 'stun'
@@ -2241,8 +2321,8 @@ export default function UfoGame({
             const g = gameRef.current;
             const leader = g?.units?.find((u) => u.team === 'xcom' && u.alive);
             if (leader) {
-              const lzX = 1.4;
-              const lzY = MAP_SIZE - 2.8;
+              const lzX = g?.lz?.shipX ?? 1.4;
+              const lzY = g?.lz?.shipY ?? MAP_SIZE - 2.8;
               if (viewModeRef.current === 'hd2d' && hd2dRef.current) {
                 hd2dRef.current.centerOn(lzX, lzY);
                 setTimeout(() => {

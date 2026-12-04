@@ -84,14 +84,14 @@ export function resolvePsiAttack(attacker, target) {
 // Evaluates panic checks at the start of the X-COM turn.
 // Returns an array of panic events for the UI/renderer to animate in order:
 // { unit, type: 'freeze' | 'berserk' | 'flee' | 'dropship_ignition' | 'calm', path?, target? }
-export function evaluateTurnStartPanic(grid, units, hasDropship = true) {
+export function evaluateTurnStartPanic(grid, units, hasDropship = true, lzCenter = null) {
   const events = [];
   const xcom = units.filter((u) => u.team === 'xcom' && u.alive);
   const visibleAliens = units.filter(
     (u) => u.team === 'alien' && u.alive && grid[u.y]?.[u.x]?.visible
   );
 
-  const lzTarget = { x: 4, y: MAP_SIZE - 5 };
+  const lzTarget = lzCenter || { x: 4, y: MAP_SIZE - 5 };
 
   for (const u of xcom) {
     ensureMoraleFields(u);
@@ -269,4 +269,14 @@ export function evaluateAlienPanic(grid, units, alien, biome = 'farm_night') {
   alien.panicState = 'freeze';
   alien.tu = 0;
   return { type: 'freeze' };
+}
+
+// Civilian AI in Village Terror Missions: flee toward Falcão-1 extraction ramp!
+export function planCivilianMove(grid, units, civ, lzCenter = { x: 4, y: MAP_SIZE - 5 }) {
+  if (!civ || !civ.alive || civ.team !== 'civilian') return null;
+  const pathRes = findPath(grid, units, civ.x, civ.y, lzCenter.x, lzCenter.y, civ.id, 26);
+  if (!pathRes || pathRes.path.length === 0) return null;
+  const budget = Math.min(24, civ.tu || 24);
+  const steps = pathRes.path.filter((st) => st.cumTu <= budget);
+  return steps.length > 0 ? steps : null;
 }

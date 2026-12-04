@@ -43,15 +43,20 @@ function createTile(terrain = TERRAIN.GRASS, object = OBJECT.NONE, variant = 0) 
 const inBounds = (x, y) => x >= 0 && y >= 0 && x < MAP_SIZE && y < MAP_SIZE;
 const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
 
-// Dropship landing zone is always the SW corner so the squad disembarks right off Falcão-1's ramp
-const LZ_CENTER = { x: 4, y: MAP_SIZE - 5 };
-const SQUAD_SPAWNS = [
-  { x: 3, y: MAP_SIZE - 5 },
-  { x: 4, y: MAP_SIZE - 4 },
-  { x: 5, y: MAP_SIZE - 5 },
-  { x: 4, y: MAP_SIZE - 6 },
-  { x: 5, y: MAP_SIZE - 4 },
-  { x: 3, y: MAP_SIZE - 6 },
+// 4 possible Dropship Landing Zones across the 4 corners of the 28x28 map!
+const LZ_CORNERS = [
+  { corner: 'SW', x: 4, y: MAP_SIZE - 5, shipX: 0.8, shipY: MAP_SIZE - 2.6 },
+  { corner: 'SE', x: MAP_SIZE - 5, y: MAP_SIZE - 5, shipX: MAP_SIZE - 1.8, shipY: MAP_SIZE - 2.6 },
+  { corner: 'NW', x: 4, y: 4, shipX: 0.8, shipY: 1.8 },
+  { corner: 'NE', x: MAP_SIZE - 5, y: 4, shipX: MAP_SIZE - 1.8, shipY: 1.8 },
+];
+
+const CIVILIAN_TEMPLATES = [
+  { name: 'Civil: Sr. Almeida', spriteKey: 'civilian', scale: 1.0 },
+  { name: 'Civil: Dona Marta', spriteKey: 'civilian_f', scale: 0.96 },
+  { name: 'Civil: Lucas (Criança)', spriteKey: 'civilian_c', scale: 0.82 },
+  { name: 'Civil: Enf. Beatriz', spriteKey: 'civilian_f', scale: 0.96 },
+  { name: 'Civil: Sofia (Criança)', spriteKey: 'civilian_c', scale: 0.8 },
 ];
 
 // UFO hull radius per class (7x7 Scout, 9x9 Harvester, 11x11 Heavy Transport!)
@@ -270,35 +275,62 @@ function buildMission(seed, options) {
     }
   }
 
-  // ---------- 2. Dropship LZ (SW corner; skipped indoors in Base S-94 Defense!) ----------
+  // ---------- 2. Dynamic Dropship LZ (any of the 4 map corners — skipped indoors in Base S-94!) ----------
+  const lzPool =
+    biome === 'base_s94'
+      ? [LZ_CORNERS[0]]
+      : biome === 'dam_industrial'
+      ? [LZ_CORNERS[0], LZ_CORNERS[1]] // South bank of the hydroelectric canal
+      : LZ_CORNERS;
+  const lzPick = pick(lzPool);
+  const LZ_CENTER = { x: lzPick.x, y: lzPick.y };
+  const SQUAD_SPAWNS = [
+    { x: LZ_CENTER.x - 1, y: LZ_CENTER.y },
+    { x: LZ_CENTER.x, y: LZ_CENTER.y + 1 },
+    { x: LZ_CENTER.x + 1, y: LZ_CENTER.y },
+    { x: LZ_CENTER.x, y: LZ_CENTER.y - 1 },
+    { x: LZ_CENTER.x + 1, y: LZ_CENTER.y + 1 },
+    { x: LZ_CENTER.x - 1, y: LZ_CENTER.y - 1 },
+  ];
+
   const lzGround = biome === 'farm_night' ? TERRAIN.DIRT : TERRAIN.CONCRETE;
-  for (let y = MAP_SIZE - 7; y <= MAP_SIZE - 2; y++) {
-    for (let x = 1; x <= 6; x++) {
-      const isPad = biome !== 'base_s94' && x >= 2 && x <= 5 && y >= MAP_SIZE - 6 && y <= MAP_SIZE - 3;
-      setTile(x, y, isPad ? TERRAIN.SKYRANGER : lzGround, OBJECT.NONE);
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      const lx = LZ_CENTER.x + dx;
+      const ly = LZ_CENTER.y + dy;
+      if (!inBounds(lx, ly)) continue;
+      const isPad = biome !== 'base_s94' && Math.abs(dx) <= 1 && Math.abs(dy) <= 1;
+      setTile(lx, ly, isPad ? TERRAIN.SKYRANGER : lzGround, OBJECT.NONE);
     }
   }
-  mark(0, MAP_SIZE - 9, 8, MAP_SIZE - 1, 2);
-  putProp(6, MAP_SIZE - 3, OBJECT.CRATE);
+  mark(
+    Math.max(0, LZ_CENTER.x - 4),
+    Math.max(0, LZ_CENTER.y - 4),
+    Math.min(MAP_SIZE - 1, LZ_CENTER.x + 4),
+    Math.min(MAP_SIZE - 1, LZ_CENTER.y + 4),
+    2
+  );
+  if (inBounds(LZ_CENTER.x + 2, LZ_CENTER.y + 2)) {
+    putProp(LZ_CENTER.x + 2, LZ_CENTER.y + 2, OBJECT.CRATE);
+  }
 
-  // ---------- 3. UFO / Chamber: 3 distinct alien ship architectures ----------
-  let cx = MAP_SIZE - 8;
-  let cy = 7;
+  // ---------- 3. UFO / Chamber OR Terror Site Plaza ----------
+  const isTerrorSite = missionKind === 'terror_site';
+  let cx = LZ_CENTER.x < MAP_SIZE / 2 ? MAP_SIZE - 8 : 7;
+  let cy = LZ_CENTER.y < MAP_SIZE / 2 ? MAP_SIZE - 8 : 7;
   {
     let placed = false;
-    const maxTy = biome === 'dam_industrial' ? Math.min(11, damCanalY - r - 2) : Math.min(14, MAP_SIZE - 11 - r);
-    for (let i = 0; i < 80 && !placed; i++) {
+    const minTy = r + 1;
+    const maxTy =
+      biome === 'dam_industrial' ? Math.min(11, damCanalY - r - 2) : MAP_SIZE - 2 - r;
+    for (let i = 0; i < 100 && !placed; i++) {
       const tx = rint(r + 2, MAP_SIZE - 2 - r);
-      const ty = rint(r + 1, Math.max(r + 1, maxTy));
+      const ty = rint(minTy, Math.max(minTy, maxTy));
       if (dist(tx, ty, LZ_CENTER.x, LZ_CENTER.y) >= 14 + r * 0.6) {
         cx = tx;
         cy = ty;
         placed = true;
       }
-    }
-    if (!placed) {
-      cx = Math.min(MAP_SIZE - 2 - r, Math.max(r + 2, 19));
-      cy = Math.max(r + 1, Math.min(7, maxTy));
     }
   }
   const doorSide = rng() < 0.5 ? 'S' : 'W';
@@ -349,42 +381,63 @@ function buildMission(seed, options) {
     breachPos = pick(sides);
   }
 
-  for (let dy = -r; dy <= r; dy++) {
-    for (let dx = -r; dx <= r; dx++) {
-      if (Math.abs(dx) === r && Math.abs(dy) === r) continue; // octagon cut corner
-      const x = cx + dx;
-      const y = cy + dy;
-      if (!inBounds(x, y)) continue;
-      const isDoor =
-        (x === doorPos.x && y === doorPos.y) ||
-        (secondDoorPos && x === secondDoorPos.x && y === secondDoorPos.y);
-      if (isDoor) {
-        setTile(x, y, TERRAIN.UFO_FLOOR, OBJECT.UFO_DOOR_CLOSED);
-        grid[y][x].roof = true;
-      } else if (breachPos && x === breachPos.x && y === breachPos.y) {
-        setTile(x, y, TERRAIN.SCORCH, OBJECT.RUBBLE);
-        grid[y][x].roof = false;
-      } else if (isHull(dx, dy)) {
-        setTile(x, y, TERRAIN.UFO_FLOOR, OBJECT.UFO_WALL);
-        grid[y][x].roof = true;
-      } else {
-        setTile(x, y, TERRAIN.UFO_FLOOR, OBJECT.NONE);
-        // Intact landed UFOs have a 100% sealed roof; crash sites have a torn roof right behind the breach
-        const nearBreach =
-          missionKind === 'crash_site' &&
-          breachPos &&
-          Math.hypot(x - breachPos.x, y - breachPos.y) <= 1.25;
-        grid[y][x].roof = !nearBreach;
+  if (!isTerrorSite) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.abs(dx) === r && Math.abs(dy) === r) continue; // octagon cut corner
+        const x = cx + dx;
+        const y = cy + dy;
+        if (!inBounds(x, y)) continue;
+        const isDoor =
+          (x === doorPos.x && y === doorPos.y) ||
+          (secondDoorPos && x === secondDoorPos.x && y === secondDoorPos.y);
+        if (isDoor) {
+          setTile(x, y, TERRAIN.UFO_FLOOR, OBJECT.UFO_DOOR_CLOSED);
+          grid[y][x].roof = true;
+        } else if (breachPos && x === breachPos.x && y === breachPos.y) {
+          setTile(x, y, TERRAIN.SCORCH, OBJECT.RUBBLE);
+          grid[y][x].roof = false;
+        } else if (isHull(dx, dy)) {
+          setTile(x, y, TERRAIN.UFO_FLOOR, OBJECT.UFO_WALL);
+          grid[y][x].roof = true;
+        } else {
+          setTile(x, y, TERRAIN.UFO_FLOOR, OBJECT.NONE);
+          // Intact landed UFOs have a 100% sealed roof; crash sites have a torn roof right behind the breach
+          const nearBreach =
+            missionKind === 'crash_site' &&
+            breachPos &&
+            Math.hypot(x - breachPos.x, y - breachPos.y) <= 1.25;
+          grid[y][x].roof = !nearBreach;
+        }
       }
     }
+    mark(cx - r - 2, cy - r - 2, cx + r + 2, cy + r + 2, 2);
+  } else {
+    // Terror Site: burning town square with scorched craters instead of a landed UFO!
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const x = cx + dx;
+        const y = cy + dy;
+        if (!inBounds(x, y)) continue;
+        setTile(x, y, TERRAIN.ASPHALT, OBJECT.NONE);
+        if (Math.abs(dx) + Math.abs(dy) === 2 && rng() < 0.5) {
+          grid[y][x].fire = 2;
+          grid[y][x].smoke = 3;
+        }
+      }
+    }
+    putProp(cx, cy, OBJECT.CAR, TERRAIN.SCORCH);
+    grid[cy][cx].fire = 3;
+    grid[cy][cx].smoke = 3;
   }
-  mark(cx - r - 2, cy - r - 2, cx + r + 2, cy + r + 2, 2);
 
   // Architecture-specific interiors:
   // - Scout (small): 1 central reactor + 2 consoles
   // - Harvester (medium): internal dividing bulkhead + harvest consoles + 1 reactor
   // - Heavy Transport (large): twin reactors + command bridge consoles + alien cargo bay crates!
-  if (biome === 'bunker_1962') {
+  if (isTerrorSite) {
+    // No UFO interior cores/consoles in a Terror Site
+  } else if (biome === 'bunker_1962') {
     // Upgraded Alien Underground Base: Central Signal Monolith + Twin Psi-Reactors + Inner Guard Pillars!
     setTile(cx, cy, TERRAIN.UFO_FLOOR, OBJECT.MONOLITH);
     for (const side of [-1, 1]) {
@@ -437,7 +490,7 @@ function buildMission(seed, options) {
     { x: cx + backVec.x - perpVec.x, y: cy + backVec.y - perpVec.y },
   ];
   for (const c of consoleSpots) {
-    if (inBounds(c.x, c.y) && isInterior(c.x - cx, c.y - cy) && grid[c.y][c.x].object === OBJECT.NONE) {
+    if (!isTerrorSite && inBounds(c.x, c.y) && isInterior(c.x - cx, c.y - cy) && grid[c.y][c.x].object === OBJECT.NONE) {
       setTile(c.x, c.y, TERRAIN.UFO_FLOOR, OBJECT.UFO_CONSOLE);
     }
   }
@@ -745,6 +798,7 @@ function buildMission(seed, options) {
       chryssalidAccBonus: chryssalidBonus,
       ammo: weapon.maxAmmo,
       grenades: tpl.grenades ?? 2,
+      smokeGrenades: tpl.smokeGrenades ?? 2,
       medikits: tpl.medikits ?? 0,
       flares: tpl.flares ?? 2,
       kneeling: false,
@@ -964,16 +1018,66 @@ function buildMission(seed, options) {
     });
   });
 
+  // Spawn 5 Terrified Town Civilians in Village Terror Missions!
+  let civilianCount = 0;
+  if (isTerrorSite) {
+    for (let ci = 0; ci < 5; ci++) {
+      for (let tries = 0; tries < 60; tries++) {
+        const vx = rint(2, MAP_SIZE - 3);
+        const vy = rint(2, MAP_SIZE - 3);
+        if (
+          walkableFloor(vx, vy) &&
+          dist(vx, vy, LZ_CENTER.x, LZ_CENTER.y) >= 6 &&
+          !units.some((u) => u.x === vx && u.y === vy)
+        ) {
+          const ctpl = CIVILIAN_TEMPLATES[ci % CIVILIAN_TEMPLATES.length];
+          units.push({
+            id: `civ_${ci + 1}`,
+            name: ctpl.name,
+            species: ctpl.spriteKey,
+            scale: ctpl.scale,
+            team: 'civilian',
+            x: vx,
+            y: vy,
+            facing: rint(0, 7),
+            hp: 26,
+            maxHp: 26,
+            tu: 44,
+            maxTu: 44,
+            accuracy: 0,
+            reactions: 20,
+            weaponId: 'rifle',
+            ammo: 0,
+            grenades: 0,
+            smokeGrenades: 0,
+            medikits: 0,
+            kneeling: false,
+            alive: true,
+            rescued: false,
+            morale: 60,
+            bravery: 40,
+            panicState: null,
+            reservedTuMode: 'none',
+            kills: 0,
+          });
+          civilianCount++;
+          break;
+        }
+      }
+    }
+  }
+
   const mission = {
     seed,
     biome,
     missionKind,
     hasDropship: biome !== 'base_s94',
+    lz: { ...lzPick },
     dropshipPanic: null, // { unitId, unitName, turnsLeft } when a panicking soldier fires up Falcão-1!
     chryssalidSpotted: false,
     grid,
     units,
-    ufo: { cx, cy, r, ufoClass, doorSide, missionKind, breachPos, doorPos, secondDoorPos },
+    ufo: isTerrorSite ? null : { cx, cy, r, ufoClass, doorSide, missionKind, breachPos, doorPos, secondDoorPos },
     landmarks: {
       building: building
         ? { x: building.x + building.w / 2 - 0.5, y: building.y + building.h / 2 - 0.5 }
@@ -988,6 +1092,9 @@ function buildMission(seed, options) {
       aliensCaptured: 0,
       aliensFled: 0,
       totalAliens: alienSpawns.length,
+      civiliansSaved: 0,
+      civiliansLost: 0,
+      totalCivilians: civilianCount,
       soldiersLost: 0,
       reactionShots: 0,
       objectsDestroyed: 0,
@@ -995,7 +1102,8 @@ function buildMission(seed, options) {
   };
 
   // Valid when every alien stands on a tile the squad can reach (UFO door counts as passable)
-  const valid = alienSpawns.length >= Math.min(count, 3) && insideCount >= 1;
+  const valid =
+    alienSpawns.length >= Math.min(count, 3) && (isTerrorSite ? civilianCount >= 3 : insideCount >= 1);
   return { mission, valid };
 }
 

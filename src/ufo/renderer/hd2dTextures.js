@@ -441,6 +441,8 @@ export class HD2DMaterialLibrary {
       } else {
         spriteKey = unit.portraitId || unit.id;
       }
+    } else if (unit.team === 'civilian') {
+      return this._loadUnitTexture(unit.species || 'civilian', 'idle');
     } else {
       spriteKey = unit.species || (unit.isLeader ? 'sectoid_leader' : 'sectoid');
     }

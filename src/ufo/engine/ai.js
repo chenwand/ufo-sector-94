@@ -36,8 +36,8 @@ export function planAlienAction(grid, units, alien) {
   const snapTu = getShotTuCost(alien, 'snap');
   const aimedTu = getShotTuCost(alien, 'aimed');
 
-  // 1. Find all visible alive X-COM targets
-  const xcomUnits = units.filter((u) => u.team === 'xcom' && u.alive);
+  // 1. Find all visible alive human targets (X-COM soldiers + Civilians in Terror Missions!)
+  const xcomUnits = units.filter((u) => (u.team === 'xcom' || u.team === 'civilian') && u.alive);
   const visibleTargets = xcomUnits.filter((s) => canUnitSeeUnit(grid, alien, s));
 
   // Sectoid Leader Psionic Panic Attack (classic 1994 telepathic link via any spotting alien!)

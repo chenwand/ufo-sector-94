@@ -7,6 +7,7 @@ import {
   TU_COSTS,
   GRENADE_SPEC,
   FLARE_SPEC,
+  SMOKE_SPEC,
   STUN_SPEC,
   LOOT_TU_COST,
   getShotTuCost,
@@ -287,6 +288,17 @@ export default function TacticalHud({
               <Icon name="grenade" size={20} />
               <span>Granada</span>
               <small>×{sel.grenades}</small>
+            </button>
+
+            <button
+              className={`act-tile ${actionMode === 'smoke' ? 'selected' : ''}`}
+              disabled={phase !== 'player' || (sel.smokeGrenades || 0) <= 0 || sel.tu < SMOKE_SPEC.tuCost}
+              onClick={() => pickMode('smoke')}
+              title="Granada de Fumaça (+35% cobertura)"
+            >
+              <span style={{ fontSize: 18, lineHeight: 1 }}>🌫️</span>
+              <span>Fumaça</span>
+              <small>×{sel.smokeGrenades || 0}</small>
             </button>
 
             <button

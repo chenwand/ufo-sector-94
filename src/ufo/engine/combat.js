@@ -139,10 +139,11 @@ export function applyUnitDamage(grid, unit, damage, attacker, stats) {
       suitColor: unit.suitColor || '#7d8a7e',
       isLeader: unit.isLeader || false,
     });
-    dropUnitLoot(tile, unit);
+    if (unit.team !== 'civilian') dropUnitLoot(tile, unit);
     if (attacker) attacker.kills = (attacker.kills || 0) + 1;
     if (stats) {
       if (unit.team === 'alien') stats.aliensKilled++;
+      else if (unit.team === 'civilian') stats.civiliansLost = (stats.civiliansLost || 0) + 1;
       else stats.soldiersLost++;
     }
     return { killed: true, actualDamage: damage };
@@ -274,6 +275,22 @@ export function resolveSingleShot(grid, units, shooter, targetX, targetY, modeKe
     damage: 0,
     missed: true,
   };
+}
+
+// Resolve tactical Smoke Grenade: deploys thick obscuring smoke cloud (+35% cover!)
+export function resolveSmokeGrenade(grid, centerX, centerY, radius = 2.5) {
+  const rCeil = Math.ceil(radius);
+  let tilesSmoked = 0;
+  for (let y = centerY - rCeil; y <= centerY + rCeil; y++) {
+    for (let x = centerX - rCeil; x <= centerX + rCeil; x++) {
+      if (!inBounds(x, y)) continue;
+      const d = Math.hypot(x - centerX, y - centerY);
+      if (d > radius) continue;
+      grid[y][x].smoke = Math.min(4, Math.max(grid[y][x].smoke || 0, d <= 1.4 ? 4 : 3));
+      tilesSmoked++;
+    }
+  }
+  return { center: { x: centerX, y: centerY }, radius, tilesSmoked };
 }
 
 // Resolve grenade or UFO core chain explosion

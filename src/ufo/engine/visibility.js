@@ -134,7 +134,7 @@ export function getCoverPenalty(grid, shooterX, shooterY, targetX, targetY) {
       if (effectiveCover > maxCover) maxCover = effectiveCover;
     }
     if (tile.smoke > 0) {
-      maxCover = Math.max(maxCover, 20);
+      maxCover = Math.max(maxCover, tile.smoke >= 3 ? 35 : 20);
     }
   }
 
