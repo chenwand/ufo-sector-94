@@ -34,6 +34,8 @@ export function findPath(grid, units, startX, startY, goalX, goalY, ignoreUnitId
   if (!isTileWalkable(grid, units, goalX, goalY, ignoreUnitId)) return null;
 
   const key = (x, y) => `${x},${y}`;
+  const mover = ignoreUnitId ? units.find((u) => u.id === ignoreUnitId) : null;
+  const canFly = mover?.species === 'floater';
   const open = [{ x: startX, y: startY, g: 0, f: Math.hypot(goalX - startX, goalY - startY) * 4 }];
   const cameFrom = new Map();
   const gScore = new Map([[key(startX, startY), 0]]);
@@ -76,6 +78,17 @@ export function findPath(grid, units, startX, startY, goalX, goalY, ignoreUnitId
       if (closed.has(nKey)) continue;
       if (!isTileWalkable(grid, units, nx, ny, ignoreUnitId)) continue;
 
+      // Elevation check: changing levels (0 <-> 1) requires a ramp (except Floaters who hover!)
+      const curTile = grid[current.y][current.x];
+      const nextTile = grid[ny][nx];
+      const curElev = curTile.elevation || 0;
+      const nextElev = nextTile.elevation || 0;
+      if (curElev !== nextElev && !canFly) {
+        if (!curTile.isRamp && !nextTile.isRamp) continue;
+        // Don't climb/descend diagonally onto a mezzanine edge
+        if (d.dx !== 0 && d.dy !== 0) continue;
+      }
+
       // Prevent diagonal corner cutting through solid walls/objects
       if (d.dx !== 0 && d.dy !== 0) {
         const adj1 = grid[current.y]?.[current.x + d.dx];
@@ -88,8 +101,9 @@ export function findPath(grid, units, startX, startY, goalX, goalY, ignoreUnitId
         }
       }
 
-      // Rubble costs +1 extra TU
-      const extraCost = grid[ny][nx].object === 'rubble' ? 1 : 0;
+      // Rubble costs +1 extra TU; climbing up a ramp costs +2 extra TU
+      let extraCost = nextTile.object === 'rubble' ? 1 : 0;
+      if (nextElev > curElev && !canFly) extraCost += 2;
       const tentativeG = current.g + d.cost + extraCost;
       const existingG = gScore.get(nKey);
 

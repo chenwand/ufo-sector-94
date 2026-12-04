@@ -57,7 +57,8 @@ export function recomputeVisibility(grid, units) {
   const xcomUnits = units.filter((u) => u.team === 'xcom' && u.alive);
 
   for (const unit of xcomUnits) {
-    const radius = VISION_RADIUS.XCOM;
+    const elevBonus = (grid[unit.y]?.[unit.x]?.elevation || 0) >= 1 ? 2 : 0;
+    const radius = VISION_RADIUS.XCOM + elevBonus;
     const rCeil = Math.ceil(radius);
     const minY = Math.max(0, unit.y - rCeil);
     const maxY = Math.min(MAP_SIZE - 1, unit.y + rCeil);
@@ -97,7 +98,8 @@ export function recomputeVisibility(grid, units) {
 
 export function canUnitSeeUnit(grid, observer, target) {
   if (!observer.alive || !target.alive) return false;
-  const maxDist = observer.team === 'xcom' ? VISION_RADIUS.XCOM : VISION_RADIUS.ALIEN;
+  const elevBonus = (grid[observer.y]?.[observer.x]?.elevation || 0) >= 1 ? 2 : 0;
+  const maxDist = (observer.team === 'xcom' ? VISION_RADIUS.XCOM : VISION_RADIUS.ALIEN) + elevBonus;
   return hasLineOfSight(grid, observer.x, observer.y, target.x, target.y, maxDist);
 }
 
@@ -157,6 +159,14 @@ export function computeHitChance(grid, shooter, targetX, targetY, modeKey, targe
   // Kneeling bonus (+15%)
   if (shooter.kneeling) chance += 15;
 
+  // High ground tactical advantage (+15% shooting down, -10% shooting up)
+  const shooterElev = grid[shooter.y]?.[shooter.x]?.elevation || 0;
+  const targetElev = grid[targetY]?.[targetX]?.elevation || 0;
+  let elevationMod = 0;
+  if (shooterElev > targetElev) elevationMod = 15;
+  else if (shooterElev < targetElev) elevationMod = -10;
+  chance += elevationMod;
+
   // Distance falloff (point-blank bonus, long-range penalty)
   if (dist <= 3) {
     chance += (3.5 - dist) * 5;
@@ -181,6 +191,7 @@ export function computeHitChance(grid, shooter, targetX, targetY, modeKey, targe
     chance: finalChance,
     blocked: false,
     cover,
+    elevationMod,
     dist: Math.round(dist * 10) / 10,
   };
 }
@@ -235,20 +246,22 @@ export function canThrowTo(grid, fromX, fromY, toX, toY, maxRange) {
   if (!inBounds(fromX, fromY) || !inBounds(toX, toY)) {
     return { ok: false, reason: 'OUT_OF_BOUNDS', label: 'FORA DO MAPA' };
   }
+  const startTile = grid[fromY][fromX];
+  const endTile = grid[toY][toX];
+  const effectiveMaxRange =
+    (startTile.elevation || 0) > (endTile.elevation || 0) ? maxRange + 2 : maxRange;
   const dist = Math.hypot(toX - fromX, toY - fromY);
-  if (dist > maxRange) {
+  if (dist > effectiveMaxRange) {
     return { ok: false, reason: 'OUT_OF_RANGE', label: 'FORA DE ALCANCE' };
   }
   if (dist < 0.01) {
     return { ok: true };
   }
 
-  const startTile = grid[fromY][fromX];
-  const endTile = grid[toY][toX];
   const involvesRoof = Boolean(startTile.roof || endTile.roof);
 
   if (involvesRoof) {
-    const clearLowArc = hasLineOfSight(grid, fromX, fromY, toX, toY, maxRange + 0.5);
+    const clearLowArc = hasLineOfSight(grid, fromX, fromY, toX, toY, effectiveMaxRange + 0.5);
     if (!clearLowArc) {
       return {
         ok: false,

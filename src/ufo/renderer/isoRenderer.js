@@ -363,9 +363,49 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
         continue;
       }
 
+      // Elevated mezzanine platform support walls (2D Classic parity with 2.5D!)
+      const elevPx = tile.elevation >= 1 ? 20 : 0;
+      if (elevPx > 0) {
+        const hw = TILE_W / 2;
+        const hh = TILE_H / 2;
+        // Left face
+        ctx.fillStyle = tile.visible ? '#202a38' : '#10151d';
+        ctx.beginPath();
+        ctx.moveTo(pos.x - hw, pos.y + hh - elevPx);
+        ctx.lineTo(pos.x, pos.y + TILE_H - elevPx);
+        ctx.lineTo(pos.x, pos.y + TILE_H);
+        ctx.lineTo(pos.x - hw, pos.y + hh);
+        ctx.closePath();
+        ctx.fill();
+        // Right face
+        ctx.fillStyle = tile.visible ? '#2c394d' : '#161c26';
+        ctx.beginPath();
+        ctx.moveTo(pos.x + hw, pos.y + hh - elevPx);
+        ctx.lineTo(pos.x, pos.y + TILE_H - elevPx);
+        ctx.lineTo(pos.x, pos.y + TILE_H);
+        ctx.lineTo(pos.x + hw, pos.y + hh);
+        ctx.closePath();
+        ctx.fill();
+        pos.y -= elevPx;
+      }
+
       // Draw pre-baked Bayer-dithered pixel-art terrain tile
       const tileCanvas = pixelAtlas.getTerrain(tile.terrain, tile.variant, tile.visible);
       ctx.drawImage(tileCanvas, pos.x - TILE_W / 2, pos.y);
+
+      if (elevPx > 0) {
+        drawDiamond(ctx, pos.x, pos.y, null, tile.visible ? 'rgba(230, 177, 46, 0.65)' : 'rgba(120, 95, 35, 0.35)', 1.3);
+      } else if (tile.isRamp) {
+        // Tactical ramp steps visual indicator
+        ctx.strokeStyle = tile.visible ? '#e6b12e' : '#6c5824';
+        ctx.lineWidth = 1.6;
+        for (let s = -1; s <= 1; s++) {
+          ctx.beginPath();
+          ctx.moveTo(pos.x - 10, pos.y + TILE_H / 2 + s * 4);
+          ctx.lineTo(pos.x + 10, pos.y + TILE_H / 2 + s * 4);
+          ctx.stroke();
+        }
+      }
 
       // Subtle tactical grid edge on visible tiles
       drawDiamond(
@@ -623,6 +663,9 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
             const tileVis = grid[Math.round(mu.gy)]?.[Math.round(mu.gx)]?.visible;
             if (unitObj.team === 'xcom' || tileVis) {
               const mPos = gridToIso(mu.gx, mu.gy);
+              const mTile = grid[Math.round(mu.gy)]?.[Math.round(mu.gx)];
+              if (mTile?.elevation >= 1) mPos.y -= 20;
+              else if (mTile?.isRamp) mPos.y -= 8;
               if (unitObj.team === 'xcom') {
                 drawSoldierSprite(ctx, mPos.x, mPos.y, unitObj, unitObj.id === selectedUnitId, true, false, time);
               } else {
@@ -866,9 +909,15 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
       ctx.stroke();
       ctx.setLineDash([]);
 
+      const elevTag =
+        hitPreview.elevationMod > 0
+          ? ' ▲+15%'
+          : hitPreview.elevationMod < 0
+          ? ' ▼-10%'
+          : '';
       const label = hitPreview.blocked
         ? 'BLOQUEADO'
-        : `${hitPreview.chance}%${hitPreview.cover > 0 ? ` (COB -${hitPreview.cover}%)` : ''}`;
+        : `${hitPreview.chance}%${hitPreview.cover > 0 ? ` (COB -${hitPreview.cover}%)` : ''}${elevTag}`;
       ctx.font = 'bold 11px monospace';
       ctx.textAlign = 'center';
       const w = Math.max(78, label.length * 7 + 14);

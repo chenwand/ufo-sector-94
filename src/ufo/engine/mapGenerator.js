@@ -33,6 +33,8 @@ function createTile(terrain = TERRAIN.GRASS, object = OBJECT.NONE, variant = 0) 
     fire: 0,
     flare: 0,
     roof: false,
+    elevation: 0,
+    isRamp: false,
     corpses: [],
   };
 }
@@ -594,9 +596,41 @@ function buildMission(seed, options) {
     }
   };
 
+  // Elevated tactical mezzanine / watchtower platform (elevation = 1) with ramp access!
+  const placeMezzanine = (w = 3, h = 3, terrain = TERRAIN.CONCRETE) => {
+    const rect = tryPlace(w + 2, h + 2, 1, 55);
+    if (!rect) return null;
+    const px = rect.x + 1;
+    const py = rect.y + 1;
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        setTile(px + dx, py + dy, terrain, OBJECT.NONE);
+        grid[py + dy][px + dx].elevation = 1;
+        grid[py + dy][px + dx].isRamp = false;
+      }
+    }
+    // Place 2 orthogonal access ramps on opposite sides so squads & aliens can flank!
+    const ramp1 = { x: px + Math.floor(w / 2), y: py + h };
+    const ramp2 = { x: px - 1, y: py + Math.floor(h / 2) };
+    for (const rp of [ramp1, ramp2]) {
+      if (inBounds(rp.x, rp.y)) {
+        setTile(rp.x, rp.y, terrain, OBJECT.NONE);
+        grid[rp.y][rp.x].elevation = 0;
+        grid[rp.y][rp.x].isRamp = true;
+      }
+    }
+    // Optional waist-high crate cover on one corner of the mezzanine
+    if (w >= 3 && h >= 3) {
+      setTile(px + w - 1, py, terrain, OBJECT.CRATE);
+      grid[py][px + w - 1].elevation = 1;
+    }
+    return { x: px, y: py, w, h };
+  };
+
   if (biome === 'blackout_town') {
     building = placeBuilding(5, 7, 4, 6);
     placeBuilding(4, 5, 4, 5);
+    placeMezzanine(3, 3, TERRAIN.CONCRETE);
     placeCars(3);
     placeWallLine();
     placeCrateCluster();
@@ -605,6 +639,8 @@ function buildMission(seed, options) {
     scatter(40, (t) => (t.terrain === TERRAIN.GRASS && rng() < 0.3 ? (rng() < 0.75 ? OBJECT.TREE : OBJECT.CRATE) : null));
   } else if (biome === 'dam_industrial') {
     building = placeBuilding(5, 6, 4, 5);
+    placeMezzanine(3, 3, TERRAIN.CONCRETE);
+    placeMezzanine(3, 2, TERRAIN.CONCRETE);
     placeCars(2);
     placeWallLine();
     placeWallLine();
@@ -616,7 +652,8 @@ function buildMission(seed, options) {
       t.terrain === TERRAIN.CONCRETE && rng() < 0.25 ? (rng() < 0.7 ? OBJECT.CRATE : OBJECT.WALL_STONE) : null
     );
   } else if (biome === 'base_s94') {
-    // Tactical crates & corridor lamps inside Base S-94 (no outdoor trees or tractors!)
+    // Elevated tactical security catwalk + crates & corridor lamps inside Base S-94!
+    placeMezzanine(3, 3, TERRAIN.UFO_FLOOR);
     placeCrateCluster();
     placeCrateCluster();
     placeLamps(4);
@@ -625,6 +662,8 @@ function buildMission(seed, options) {
     );
   } else if (biome === 'bunker_1962') {
     building = placeBuilding(5, 6, 4, 5);
+    placeMezzanine(3, 3, TERRAIN.UFO_FLOOR);
+    placeMezzanine(3, 2, TERRAIN.UFO_FLOOR);
     placeWallLine();
     placeWallLine();
     placeWallLine();
@@ -637,6 +676,7 @@ function buildMission(seed, options) {
     );
   } else {
     building = placeBuilding(5, 7, 4, 6);
+    placeMezzanine(3, 2, TERRAIN.CONCRETE);
     placePen();
     placeOrchard();
     placeWallLine();
@@ -648,7 +688,7 @@ function buildMission(seed, options) {
     );
   }
 
-  // ---------- 5. Reachability from the landing zone (4-neighbour flood fill) ----------
+  // ---------- 5. Reachability from the landing zone (4-neighbour flood fill respecting ramps!) ----------
   const passable = (x, y) => {
     const t = grid[y][x];
     if (t.terrain === TERRAIN.WATER) return false;
@@ -663,10 +703,13 @@ function buildMission(seed, options) {
     reach[LZ_CENTER.y][LZ_CENTER.x] = true;
     while (queue.length) {
       const c = queue.shift();
+      const ct = grid[c.y][c.x];
       for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = c.x + ox;
         const ny = c.y + oy;
         if (inBounds(nx, ny) && !reach[ny][nx] && passable(nx, ny)) {
+          const nt = grid[ny][nx];
+          if ((ct.elevation || 0) !== (nt.elevation || 0) && !ct.isRamp && !nt.isRamp) continue;
           reach[ny][nx] = true;
           queue.push({ x: nx, y: ny });
         }

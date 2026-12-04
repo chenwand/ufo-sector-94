@@ -10,6 +10,18 @@ import { HD2DMaterialLibrary, createDropshipHullTexture } from './hd2dTextures.j
 import { HD2DVfxSystem } from './hd2dVfx.js';
 import { getTileCoverInfo } from '../engine/visibility.js';
 
+const ELEV_H = 0.85;
+
+function getTileBaseY(grid, gx, gy) {
+  const tx = Math.round(gx);
+  const ty = Math.round(gy);
+  const t = grid?.[ty]?.[tx];
+  if (!t) return 0;
+  if (t.elevation >= 1) return ELEV_H;
+  if (t.isRamp) return ELEV_H * 0.36;
+  return 0;
+}
+
 function drawMiniShield(ctx, cx, cy, isFull) {
   ctx.save();
   ctx.beginPath();
@@ -90,9 +102,12 @@ export class HD2DRenderer {
     this.muzzleFlashIntensity = 0;
     this.extraShake = 0;
 
-    // Raycaster for exact 3D ground picking
+    // Raycaster for exact 3D ground & mezzanine picking
     this.raycaster = new THREE.Raycaster();
     this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    this.elevPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -ELEV_H);
+    this.lastGrid = null;
+    this.elevGroup = null;
 
     // Groups & pools
     this.terrainMeshes = [];
@@ -923,13 +938,20 @@ export class HD2DRenderer {
     this.camTarget.z = Math.max(-1, Math.min(MAP_SIZE, this.camTarget.z));
   }
 
-  // Raycast screen pixel -> exact grid (x, y)
+  // Raycast screen pixel -> exact grid (x, y), prioritizing elevated mezzanines (y = ELEV_H)
   pickTile(clientX, clientY) {
     const rect = this.canvas.getBoundingClientRect();
     const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
     const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera({ x: ndcX, y: ndcY }, this.camera);
     const hit = new THREE.Vector3();
+    if (this.lastGrid && this.raycaster.ray.intersectPlane(this.elevPlane, hit)) {
+      const ex = Math.round(hit.x);
+      const ez = Math.round(hit.z);
+      if (this.lastGrid[ez]?.[ex]?.elevation >= 1) {
+        return { x: ex, y: ez };
+      }
+    }
     if (this.raycaster.ray.intersectPlane(this.groundPlane, hit)) {
       return { x: Math.round(hit.x), y: Math.round(hit.z) };
     }
@@ -1080,7 +1102,9 @@ export class HD2DRenderer {
         }
       }
       this.rebuildUfoDome(state.ufo, biome);
+      this.rebuildElevationPlatforms(grid);
     }
+    this.lastGrid = grid;
 
     // 1. Sync Ground Tiles, 3D Objects, Corpses, Smoke
     let ufoCoreVisible = false;
@@ -1091,7 +1115,7 @@ export class HD2DRenderer {
       for (let x = 0; x < MAP_SIZE; x++) {
         const tile = grid[y][x];
         const visMode = !tile.explored ? 'unexplored' : tile.visible ? 'visible' : 'explored';
-        const sig = `${tile.terrain}_${tile.variant}_${visMode}`;
+        const sig = `${tile.terrain}_${tile.variant}_${visMode}_${tile.elevation || 0}`;
         if (this.terrainSigs[y][x] !== sig) {
           this.terrainSigs[y][x] = sig;
           this.terrainMeshes[y][x].material = this.mats.getTerrainMaterial(
@@ -1099,14 +1123,16 @@ export class HD2DRenderer {
             tile.variant,
             visMode
           );
-          this.terrainMeshes[y][x].position.y = tile.terrain === 'water' ? -0.14 : 0;
+          this.terrainMeshes[y][x].position.y =
+            tile.elevation >= 1 ? ELEV_H : tile.terrain === 'water' ? -0.14 : 0;
         }
 
         const key = `${x},${y}`;
+        const baseY = tile.elevation >= 1 ? ELEV_H : 0;
 
         // 3D Objects
         const wantObj = tile.explored && tile.object !== OBJECT.NONE;
-        const objSig = wantObj ? `${tile.object}_${tile.visible ? 1 : 0}` : 'none';
+        const objSig = wantObj ? `${tile.object}_${tile.visible ? 1 : 0}_${tile.elevation || 0}` : 'none';
         const existing = this.objectMap.get(key);
         if (tile.object === OBJECT.UFO_CORE || tile.object === OBJECT.MONOLITH) {
           ufoCoreAlive = true;
@@ -1114,7 +1140,7 @@ export class HD2DRenderer {
         }
         if (tile.object === OBJECT.LAMP_POST && tile.explored && lampSlot < this.lampLights.length) {
           const l = this.lampLights[lampSlot++];
-          l.position.set(x + 0.3, 2.1, y);
+          l.position.set(x + 0.3, 2.1 + baseY, y);
           l.intensity = tile.visible ? 3.2 + Math.sin(time * 0.008 + x) * 0.25 : 0.7;
         }
 
@@ -1124,6 +1150,7 @@ export class HD2DRenderer {
             const mesh = this.createObjectMesh(tile.object, tile.visible);
             if (mesh) {
               mesh.position.x = x;
+              mesh.position.y = baseY;
               mesh.position.z = y;
               this.scene.add(mesh);
               this.objectMap.set(key, { sig: objSig, mesh });
@@ -1136,7 +1163,7 @@ export class HD2DRenderer {
         // Corpses on ground
         const hasCorpse = tile.explored && tile.corpses.length > 0;
         const cEntry = this.corpseMap.get(key);
-        const cSig = hasCorpse ? `${tile.corpses.length}_${tile.corpses[0].team}_${tile.visible ? 1 : 0}` : 'none';
+        const cSig = hasCorpse ? `${tile.corpses.length}_${tile.corpses[0].team}_${tile.visible ? 1 : 0}_${tile.elevation || 0}` : 'none';
         if (!cEntry || cEntry.sig !== cSig) {
           if (cEntry?.mesh) this.scene.remove(cEntry.mesh);
           if (hasCorpse) {
@@ -1146,7 +1173,7 @@ export class HD2DRenderer {
               this.mats.getCorpseMaterial(c0.team, c0.suitColor)
             );
             decal.rotation.x = -Math.PI / 2;
-            decal.position.set(x, 0.025, y);
+            decal.position.set(x, 0.025 + baseY, y);
             this.scene.add(decal);
             this.corpseMap.set(key, { sig: cSig, mesh: decal });
           } else {
@@ -1328,8 +1355,9 @@ export class HD2DRenderer {
       entry.mesh.visible = true;
       const unitScale = u.scale || 1;
       const spriteH = 1.38 * unitScale * scaleY;
+      const unitBaseY = getTileBaseY(grid, gx, gy);
       entry.mesh.scale.set((flipX ? -scaleX : scaleX) * unitScale, scaleY * unitScale, 1);
-      entry.mesh.position.set(gx, spriteH * 0.47 + hopY, gy);
+      entry.mesh.position.set(gx, unitBaseY + spriteH * 0.47 + hopY, gy);
       // Billboard faces the camera horizontally (authentic HD-2D paper cut-out!)
       entry.mesh.rotation.set(0, this.camYaw, leanZ);
     }
@@ -1384,16 +1412,17 @@ export class HD2DRenderer {
     if (sel) {
       const sgx = animPos && animPos.id === sel.id ? animPos.gx : sel.x;
       const sgy = animPos && animPos.id === sel.id ? animPos.gy : sel.y;
+      const sBaseY = getTileBaseY(grid, sgx, sgy);
       const [fdx, fdz] = FACING_VECTORS[((sel.facing % 8) + 8) % 8];
       this.soldierLight.intensity = 3.4;
-      this.soldierLight.position.set(sgx + fdx * 1.1, 1.35, sgy + fdz * 1.1);
+      this.soldierLight.position.set(sgx + fdx * 1.1, 1.35 + sBaseY, sgy + fdz * 1.1);
 
       this.selRing.visible = true;
-      this.selRing.position.set(sgx, 0.035, sgy);
+      this.selRing.position.set(sgx, 0.035 + sBaseY, sgy);
       this.selRing.scale.setScalar(0.95 + Math.sin(time * 0.007) * 0.06);
 
       this.selChevron.visible = true;
-      this.selChevron.position.set(sgx, 1.58 + Math.sin(time * 0.007) * 0.09, sgy);
+      this.selChevron.position.set(sgx, 1.58 + sBaseY + Math.sin(time * 0.007) * 0.09, sgy);
       this.selChevron.rotation.y = time * 0.003;
     } else {
       this.soldierLight.intensity = 0;
@@ -1417,8 +1446,9 @@ export class HD2DRenderer {
 
     // 4. Tactical 3D Indicators (Hover, A* Path Dots, Grenade AoE, Aim Line)
     if (hoveredTile && grid[hoveredTile.y]?.[hoveredTile.x]?.explored) {
+      const hBaseY = getTileBaseY(grid, hoveredTile.x, hoveredTile.y);
       this.hoverMesh.visible = true;
-      this.hoverMesh.position.set(hoveredTile.x, 0.035, hoveredTile.y);
+      this.hoverMesh.position.set(hoveredTile.x, 0.035 + hBaseY, hoveredTile.y);
       this.hoverMat.color.setHex(actionMode !== 'move' ? 0xff4d4f : 0x69f0ae);
     } else {
       this.hoverMesh.visible = false;
@@ -1702,9 +1732,15 @@ export class HD2DRenderer {
             label = ok ? 'CURAR +28HP' : 'APROXIME-SE';
             col = ok ? '#69db7c' : '#ff4d4f';
           } else if (hitPreview) {
+            const elevTag =
+              hitPreview.elevationMod > 0
+                ? ' ▲+15%'
+                : hitPreview.elevationMod < 0
+                ? ' ▼-10%'
+                : '';
             label = hitPreview.blocked
               ? 'BLOQUEADO'
-              : `${hitPreview.chance}%${hitPreview.cover > 0 ? ` (COB -${hitPreview.cover}%)` : ''}`;
+              : `${hitPreview.chance}%${hitPreview.cover > 0 ? ` (COB -${hitPreview.cover}%)` : ''}${elevTag}`;
             col = hitPreview.blocked ? '#ff4d4f' : '#ffe042';
           }
           if (label) {
@@ -1855,7 +1891,104 @@ export class HD2DRenderer {
     this.ufoRoofOpacity = 0.94;
   }
 
+  rebuildElevationPlatforms(grid) {
+    if (this.elevGroup) {
+      this.scene.remove(this.elevGroup);
+      this.elevGroup.traverse((child) => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) child.material.dispose();
+      });
+      this.elevGroup = null;
+    }
+    const grp = new THREE.Group();
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: 0x263140,
+      roughness: 0.72,
+      metalness: 0.42,
+    });
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: 0xe6b12e,
+      roughness: 0.5,
+      metalness: 0.35,
+    });
+    const rampMat = new THREE.MeshStandardMaterial({
+      color: 0x49586b,
+      roughness: 0.58,
+      metalness: 0.48,
+    });
+
+    const baseGeo = new THREE.BoxGeometry(0.98, ELEV_H - 0.02, 0.98);
+    const trimGeo = new THREE.BoxGeometry(1.0, 0.06, 1.0);
+    const rampGeo = new THREE.BoxGeometry(0.86, 0.14, 1.18);
+
+    for (let y = 0; y < MAP_SIZE; y++) {
+      for (let x = 0; x < MAP_SIZE; x++) {
+        const t = grid[y][x];
+        if (t.elevation >= 1) {
+          const block = new THREE.Mesh(baseGeo, wallMat);
+          block.position.set(x, (ELEV_H - 0.02) / 2, y);
+          block.castShadow = true;
+          block.receiveShadow = true;
+          grp.add(block);
+
+          const trim = new THREE.Mesh(trimGeo, trimMat);
+          trim.position.set(x, ELEV_H - 0.03, y);
+          grp.add(trim);
+        } else if (t.isRamp) {
+          // Orient ramp slope toward adjacent elevated platform
+          let dirX = 0;
+          let dirZ = -1;
+          if (grid[y - 1]?.[x]?.elevation >= 1) {
+            dirX = 0;
+            dirZ = -1;
+          } else if (grid[y + 1]?.[x]?.elevation >= 1) {
+            dirX = 0;
+            dirZ = 1;
+          } else if (grid[y]?.[x + 1]?.elevation >= 1) {
+            dirX = 1;
+            dirZ = 0;
+          } else if (grid[y]?.[x - 1]?.elevation >= 1) {
+            dirX = -1;
+            dirZ = 0;
+          }
+          const ramp = new THREE.Mesh(rampGeo, rampMat);
+          ramp.position.set(x, ELEV_H * 0.44, y);
+          const yaw = Math.atan2(dirX, dirZ);
+          ramp.rotation.order = 'YXZ';
+          ramp.rotation.y = yaw;
+          ramp.rotation.x = -Math.atan2(ELEV_H, 1.0);
+          ramp.castShadow = true;
+          ramp.receiveShadow = true;
+          grp.add(ramp);
+
+          // 3 visual steps/ribs on the ramp
+          for (let s = 0; s < 3; s++) {
+            const frac = (s + 0.5) / 3;
+            const step = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.04, 0.08), trimMat);
+            step.position.set(
+              x + dirX * (frac - 0.5) * 0.82,
+              ELEV_H * frac + 0.03,
+              y + dirZ * (frac - 0.5) * 0.82
+            );
+            step.rotation.y = yaw;
+            grp.add(step);
+          }
+        }
+      }
+    }
+    this.scene.add(grp);
+    this.elevGroup = grp;
+  }
+
   dispose() {
+    if (this.elevGroup) {
+      this.scene.remove(this.elevGroup);
+      this.elevGroup.traverse((child) => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) child.material.dispose();
+      });
+      this.elevGroup = null;
+    }
     if (this.ufoRoofGroup) {
       this.scene.remove(this.ufoRoofGroup);
       this.ufoRoofGroup.traverse((child) => {
