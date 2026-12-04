@@ -736,9 +736,26 @@ function buildMission(seed, options) {
     let maxTu = sp.isLeader ? 60 : 54;
     let accuracy = sp.isLeader ? 66 : 56;
     let reactions = sp.isLeader ? 56 : 46;
+    let scale = 1.0;
 
     const allowHeavyAliens = ufoClass !== 'small' || biome !== 'farm_night';
-    if (!sp.isLeader && allowHeavyAliens) {
+    const spawnCrimsonBoss =
+      !sp.isLeader &&
+      i === alienSpawns.length - 1 &&
+      (allowHeavyAliens || alienSpawns.length >= 5);
+
+    if (spawnCrimsonBoss) {
+      species = 'chryssalid';
+      displayName = 'Predador Carmesim';
+      role = 'Monstro Insetoide Alfa';
+      rank = 'ALF';
+      weaponId = 'plasma_rifle';
+      baseHp = 86;
+      maxTu = 66;
+      accuracy = 64;
+      reactions = 58;
+      scale = 1.42;
+    } else if (!sp.isLeader && allowHeavyAliens) {
       if (i % 3 === 1) {
         species = 'muton';
         displayName = 'Muton Bruto';
@@ -749,6 +766,7 @@ function buildMission(seed, options) {
         maxTu = 52;
         accuracy = 60;
         reactions = 44;
+        scale = 1.12;
       } else if (i % 3 === 2) {
         species = 'floater';
         displayName = 'Floater Ciborgue';
@@ -775,6 +793,7 @@ function buildMission(seed, options) {
       rank,
       role,
       species,
+      scale,
       team: 'alien',
       isLeader: sp.isLeader,
       x: sp.x,

@@ -1214,8 +1214,9 @@ export class HD2DRenderer {
       }
 
       entry.mesh.visible = true;
-      const spriteH = 1.38 * scaleY;
-      entry.mesh.scale.set(flipX ? -scaleX : scaleX, scaleY, 1);
+      const unitScale = u.scale || 1;
+      const spriteH = 1.38 * unitScale * scaleY;
+      entry.mesh.scale.set((flipX ? -scaleX : scaleX) * unitScale, scaleY * unitScale, 1);
       entry.mesh.position.set(gx, spriteH * 0.47 + hopY, gy);
       // Billboard faces the camera horizontally (authentic HD-2D paper cut-out!)
       entry.mesh.rotation.set(0, this.camYaw, leanZ);

@@ -15,7 +15,7 @@ const hdSpriteCache = {};
 const propSpriteCache = {};
 let falcaoSpriteImg = null;
 if (typeof Image !== 'undefined') {
-  for (const key of ['sol_1', 'sol_2', 'sol_3', 'sol_4', 'sectoid', 'sectoid_leader', 'muton', 'floater']) {
+  for (const key of ['sol_1', 'sol_2', 'sol_3', 'sol_4', 'sectoid', 'sectoid_leader', 'muton', 'floater', 'chryssalid']) {
     for (const pose of ['idle', 'walk1', 'walk2', 'kneel', 'shoot']) {
       const img = new Image();
       const file = pose === 'idle' ? `${key}.png` : `${key}_${pose}.png`;
@@ -248,10 +248,11 @@ function drawSectoidSprite(ctx, x, y, unit, isMoving, isShooting, time) {
   if (isShooting) animPose = 'shoot';
   else if (isMoving) animPose = ['walk1', 'idle', 'walk2', 'idle'][Math.floor(time / 90) % 4];
 
+  const uScale = unit.scale || 1;
   const hdImg = getHdSprite(unit, animPose);
   const bob = isMoving ? -Math.abs(Math.sin(time * 0.024)) * 2.5 : Math.sin(time * 0.005 + unit.x * 2) * 0.8;
   if (hdImg) {
-    const drawSize = 52;
+    const drawSize = Math.round(52 * uScale);
     ctx.save();
     ctx.translate(Math.round(cx), Math.round(cy + 3 + bob));
     if (facingLeft) ctx.scale(-1, 1);
@@ -263,20 +264,20 @@ function drawSectoidSprite(ctx, x, y, unit, isMoving, isShooting, time) {
     ctx.drawImage(sprite, Math.round(cx - sprite.width / 2), Math.round(cy - sprite.height + 6 + bob));
   }
 
-  // Glowing green plasma tip aura on Sectoid weapon
-  const plasmaX = facingLeft ? cx - 15 : cx + 15;
-  const plasmaY = cy - 17 + bob;
+  // Glowing green plasma tip aura on Sectoid weapon (or crimson-acid aura on giant predator)
+  const plasmaX = facingLeft ? cx - 15 * uScale : cx + 15 * uScale;
+  const plasmaY = cy - 17 * uScale + bob;
   ctx.save();
-  ctx.fillStyle = 'rgba(57, 255, 20, 0.35)';
+  ctx.fillStyle = unit.species === 'chryssalid' ? 'rgba(255, 65, 65, 0.35)' : 'rgba(57, 255, 20, 0.35)';
   ctx.beginPath();
-  ctx.arc(plasmaX, plasmaY, 5, 0, Math.PI * 2);
+  ctx.arc(plasmaX, plasmaY, 5 * uScale, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
   // Enemy HP bar
-  const barW = 24;
+  const barW = Math.round(24 * Math.min(1.25, uScale));
   const barX = Math.round(cx - barW / 2);
-  const barY = Math.round(cy - 43);
+  const barY = Math.round(cy - 43 * uScale);
   ctx.fillStyle = 'rgba(4, 7, 12, 0.88)';
   ctx.fillRect(barX - 1, barY - 1, barW + 2, 5);
   ctx.fillStyle = unit.isLeader ? '#ff922b' : '#ff3b30';
