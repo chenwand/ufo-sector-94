@@ -1300,7 +1300,14 @@
 .sector-blip.aerial_ufo { color: #ff6b6b; animation: blipPulse 1.4s ease-in-out infinite; }
 .sector-blip.crash_site { color: #ffa940; }
 .sector-blip.landed_ufo { color: #da77f2; }
+.sector-blip.terror_site,
+.sector-blip.base_defense { color: #ff4d4f; animation: blipPulse 1.1s ease-in-out infinite; }
 .sector-blip.final_bunker { color: #5cff9d; }
+.base-diorama-wrap.mode-containment,
+.base-diorama-wrap.mode-armory {
+  height: 174px;
+  margin-bottom: 10px;
+}
 @keyframes blipPulse {
   0%, 100% { box-shadow: 0 0 6px rgba(255, 89, 94, 0.4); }
   50% { box-shadow: 0 0 20px rgba(255, 89, 94, 0.9); }
@@ -1585,8 +1592,10 @@
   }
   .base-diorama-wrap.mode-hangar,
   .base-diorama-wrap.mode-research,
-  .base-diorama-wrap.mode-barracks {
-    height: 126px;
+  .base-diorama-wrap.mode-barracks,
+  .base-diorama-wrap.mode-containment,
+  .base-diorama-wrap.mode-armory {
+    height: 132px;
   }
   .diorama-hint-pill {
     font-size: 9px;

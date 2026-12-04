@@ -12,10 +12,13 @@ function CutsceneFxCanvas({ fx = 'ambient' }) {
     if (!canvas) return undefined;
     const ctx = canvas.getContext('2d');
     const startT = performance.now();
+    const isMobile = typeof window !== 'undefined' && window.innerWidth <= 820;
+    const minFrameMs = isMobile ? 33 : 16; // 30fps on mobile for battery & smoothness
+    let lastDraw = 0;
     let rafId = 0;
 
     // Pre-seeded particles (zero per-frame allocations)
-    const particles = Array.from({ length: 42 }, (_, i) => ({
+    const particles = Array.from({ length: isMobile ? 24 : 42 }, (_, i) => ({
       seed: i * 1.618,
       x: (i * 0.073) % 1,
       y: (i * 0.137) % 1,
@@ -24,6 +27,11 @@ function CutsceneFxCanvas({ fx = 'ambient' }) {
     }));
 
     const draw = (now) => {
+      if (now - lastDraw < minFrameMs) {
+        rafId = requestAnimationFrame(draw);
+        return;
+      }
+      lastDraw = now;
       const rect = canvas.getBoundingClientRect();
       const w = Math.max(240, Math.floor(rect.width));
       const h = Math.max(120, Math.floor(rect.height));

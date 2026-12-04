@@ -214,13 +214,21 @@
 
 @media (max-width: 720px) {
   .cutscene-backdrop {
-    padding: 10px;
+    padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
+  }
+  .cutscene-stage {
+    max-height: 92dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .cutscene-frame {
+    max-height: 36dvh;
   }
   .cutscene-caption {
     padding: 12px 14px 14px;
   }
   .cutscene-caption p {
-    min-height: 60px;
+    min-height: 52px;
     font-size: 13px;
   }
 }
