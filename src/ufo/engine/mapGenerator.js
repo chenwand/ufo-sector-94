@@ -603,9 +603,12 @@ function buildMission(seed, options) {
     const pos = SQUAD_SPAWNS[idx % SQUAD_SPAWNS.length];
     const weaponId = WEAPONS[tpl.weaponId] ? tpl.weaponId : 'rifle';
     const weapon = WEAPONS[weaponId];
+    const portraitId = tpl.portraitId || tpl.id;
     return {
       ...tpl,
-      portraitId: tpl.portraitId || tpl.id,
+      portraitId,
+      gender: tpl.gender || (portraitId === 'sol_3' ? 'f' : 'm'),
+      chitinUpgraded: Boolean(tpl.chitinUpgraded),
       weaponId,
       team: 'xcom',
       x: pos.x,

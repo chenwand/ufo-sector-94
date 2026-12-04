@@ -433,10 +433,17 @@ export class HD2DMaterialLibrary {
   }
 
   getUnitTexture(unit, pose = 'idle') {
-    const spriteKey =
-      unit.team === 'xcom'
-        ? unit.portraitId || unit.id
-        : unit.species || (unit.isLeader ? 'sectoid_leader' : 'sectoid');
+    let spriteKey;
+    if (unit.team === 'xcom') {
+      if (unit.chitinUpgraded) {
+        const isFemale = unit.gender === 'f' || (unit.portraitId || unit.id) === 'sol_3';
+        spriteKey = isFemale ? 'chitin_f' : 'chitin_m';
+      } else {
+        spriteKey = unit.portraitId || unit.id;
+      }
+    } else {
+      spriteKey = unit.species || (unit.isLeader ? 'sectoid_leader' : 'sectoid');
+    }
     return this._loadUnitTexture(spriteKey, pose);
   }
 

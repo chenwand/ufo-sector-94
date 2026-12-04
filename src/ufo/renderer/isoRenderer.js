@@ -10,13 +10,18 @@ import { pixelAtlas } from './pixelAtlas.js';
 import { ART_MANIFEST, assetUrl } from './artManifest.js';
 import { getTileCoverInfo } from '../engine/visibility.js';
 
-// Preload crisp 64x64 transparent PNG character sprites (all 5 animation poses!) for 2D mode too
+// Preload crisp transparent PNG character sprites (4-directional front + back poses + Chitin Armor M/F!)
 const hdSpriteCache = {};
 const propSpriteCache = {};
 let falcaoSpriteImg = null;
 if (typeof Image !== 'undefined') {
-  for (const key of ['sol_1', 'sol_2', 'sol_3', 'sol_4', 'sectoid', 'sectoid_leader', 'muton', 'floater', 'chryssalid']) {
-    for (const pose of ['idle', 'walk1', 'walk2', 'kneel', 'shoot']) {
+  const unitKeys = [
+    'sol_1', 'sol_2', 'sol_3', 'sol_4', 'chitin_m', 'chitin_f',
+    'sectoid', 'sectoid_leader', 'muton', 'floater', 'chryssalid',
+  ];
+  const poses = ['idle', 'walk1', 'walk2', 'kneel', 'shoot', 'back_idle', 'back_walk1', 'back_walk2', 'back_shoot'];
+  for (const key of unitKeys) {
+    for (const pose of poses) {
       const img = new Image();
       const file = pose === 'idle' ? `${key}.png` : `${key}_${pose}.png`;
       img.src = assetUrl(`ufo-art/sprites/${file}`);
@@ -37,10 +42,17 @@ if (typeof Image !== 'undefined') {
 }
 
 function getHdSprite(unit, pose = 'idle') {
-  const key =
-    unit.team === 'xcom'
-      ? unit.portraitId || unit.id
-      : unit.species || (unit.isLeader ? 'sectoid_leader' : 'sectoid');
+  let key;
+  if (unit.team === 'xcom') {
+    if (unit.chitinUpgraded) {
+      const isFemale = unit.gender === 'f' || (unit.portraitId || unit.id) === 'sol_3';
+      key = isFemale ? 'chitin_f' : 'chitin_m';
+    } else {
+      key = unit.portraitId || unit.id;
+    }
+  } else {
+    key = unit.species || (unit.isLeader ? 'sectoid_leader' : 'sectoid');
+  }
   const img = hdSpriteCache[`${key}_${pose}`] || hdSpriteCache[`${key}_idle`];
   return img && img.complete && img.naturalWidth > 0 ? img : null;
 }
@@ -194,21 +206,24 @@ function drawSoldierSprite(ctx, x, y, unit, isSelected, isMoving, isShooting, ti
     ctx.stroke();
   }
 
-  // Pick crisp 64x64 animated PNG sprite (shoot -> walk cycle -> kneel -> idle)
-  const facingLeft = unit.facing >= 4 && unit.facing <= 7;
-  let animPose = 'idle';
-  if (isShooting) animPose = 'shoot';
-  else if (isMoving) animPose = ['walk1', 'idle', 'walk2', 'idle'][Math.floor(time / 85) % 4];
-  else if (unit.kneeling) animPose = 'kneel';
+  // Pick crisp 4-directional animated PNG sprite (front + back views!)
+  const facingAway = unit.facing === 0 || unit.facing === 1 || unit.facing === 7;
+  const facingLeft = unit.facing === 7 || (unit.facing >= 4 && unit.facing <= 6);
+  let basePose = 'idle';
+  if (isShooting) basePose = 'shoot';
+  else if (isMoving) basePose = ['walk1', 'idle', 'walk2', 'idle'][Math.floor(time / 85) % 4];
+  else if (unit.kneeling) basePose = 'kneel';
+  const animPose = facingAway ? `back_${basePose === 'kneel' ? 'idle' : basePose}` : basePose;
 
   const hdImg = getHdSprite(unit, animPose);
   const idleBob = isMoving ? -Math.abs(Math.sin(time * 0.025)) * 2.5 : Math.sin(time * 0.003 + unit.x) * 0.5;
   if (hdImg) {
     const drawSize = 54;
+    const drawH = basePose === 'kneel' && facingAway ? Math.round(drawSize * 0.84) : drawSize;
     ctx.save();
     ctx.translate(Math.round(cx), Math.round(cy + 3 + idleBob));
     if (facingLeft) ctx.scale(-1, 1);
-    ctx.drawImage(hdImg, -drawSize / 2, -drawSize, drawSize, drawSize);
+    ctx.drawImage(hdImg, -drawSize / 2, -drawH, drawSize, drawH);
     ctx.restore();
   } else {
     let pose = 'stand';
@@ -243,10 +258,12 @@ function drawSectoidSprite(ctx, x, y, unit, isMoving, isShooting, time) {
   // Subtle crimson hostile ring
   drawDiamond(ctx, x, y, 'rgba(255, 50, 50, 0.08)', 'rgba(255, 72, 72, 0.58)', 1.3);
 
-  const facingLeft = unit.facing >= 4 && unit.facing <= 7;
-  let animPose = 'idle';
-  if (isShooting) animPose = 'shoot';
-  else if (isMoving) animPose = ['walk1', 'idle', 'walk2', 'idle'][Math.floor(time / 90) % 4];
+  const facingAway = unit.facing === 0 || unit.facing === 1 || unit.facing === 7;
+  const facingLeft = unit.facing === 7 || (unit.facing >= 4 && unit.facing <= 6);
+  let basePose = 'idle';
+  if (isShooting) basePose = 'shoot';
+  else if (isMoving) basePose = ['walk1', 'idle', 'walk2', 'idle'][Math.floor(time / 90) % 4];
+  const animPose = facingAway ? `back_${basePose}` : basePose;
 
   const uScale = unit.scale || 1;
   const hdImg = getHdSprite(unit, animPose);

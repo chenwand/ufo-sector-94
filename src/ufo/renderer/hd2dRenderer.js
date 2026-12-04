@@ -1132,11 +1132,14 @@ export class HD2DRenderer {
       seenUnitIds.add(u.id);
       const isMoving = Boolean(animPos && animPos.id === u.id);
 
-      // Compute relative facing compared to camera's right vector so sprite flips naturally when orbiting!
+      // Compute 4-directional facing relative to camera (front/back + left/right flip while orbiting!)
       const [fdx, fdz] = FACING_VECTORS[((u.facing % 8) + 8) % 8];
       const camRightX = Math.cos(this.camYaw);
       const camRightZ = -Math.sin(this.camYaw);
+      const camFwdX = -Math.sin(this.camYaw);
+      const camFwdZ = -Math.cos(this.camYaw);
       const flipX = fdx * camRightX + fdz * camRightZ < -0.05;
+      const facingAway = fdx * camFwdX + fdz * camFwdZ > 0.12;
 
       let entry = this.unitMap.get(u.id);
       if (!entry) {
@@ -1155,18 +1158,20 @@ export class HD2DRenderer {
         this.unitMap.set(u.id, entry);
       }
 
-      // 5-state HD-2D sprite animation machine: shoot -> walk1/idle/walk2/idle -> kneel -> idle
+      // 4-directional 5-state HD-2D sprite animation machine (front + back views!)
       const recoilStart = fxState?.recoils?.get(u.id);
       const isShooting = Boolean(recoilStart && time - recoilStart < 210);
-      let pose = 'idle';
+      let basePose = 'idle';
       if (isShooting) {
-        pose = 'shoot';
+        basePose = 'shoot';
       } else if (isMoving) {
         const walkCycle = ['walk1', 'idle', 'walk2', 'idle'];
-        pose = walkCycle[Math.floor(time / 85) % walkCycle.length];
+        basePose = walkCycle[Math.floor(time / 85) % walkCycle.length];
       } else if (u.kneeling) {
-        pose = 'kneel';
+        basePose = 'kneel';
       }
+
+      const pose = facingAway ? `back_${basePose === 'kneel' ? 'idle' : basePose}` : basePose;
 
       if (entry.lastPose !== pose) {
         entry.lastPose = pose;
@@ -1176,7 +1181,12 @@ export class HD2DRenderer {
 
       // Subtle physical polish on top of real pixel frames (gentle breath, light stride hop, crisp recoil)
       const phaseSeed = u.x * 1.7 + u.y * 2.3;
-      let scaleY = pose === 'idle' ? 1.0 + Math.sin(time * 0.004 + phaseSeed) * 0.014 : 1.0;
+      let scaleY =
+        basePose === 'kneel' && facingAway
+          ? 0.82
+          : basePose === 'idle'
+          ? 1.0 + Math.sin(time * 0.004 + phaseSeed) * 0.014
+          : 1.0;
       let scaleX = 1.0;
       let hopY = 0;
       let leanZ = 0;
