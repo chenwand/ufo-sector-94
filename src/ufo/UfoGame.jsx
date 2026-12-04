@@ -1527,7 +1527,36 @@ export default function UfoGame({
         {/* Active Aim Mode Indicator */}
         {phase === 'player' && actionMode !== 'move' && (
           <div className="aim-banner">
-            MODO ATIVO: <strong>{actionMode.toUpperCase()}</strong> — Toque no alvo (2x) ou ESC para cancelar
+            <span>
+              <strong>
+                {actionMode === 'snap'
+                  ? 'Tiro Rápido'
+                  : actionMode === 'aimed'
+                  ? 'Tiro Mirado'
+                  : actionMode === 'auto'
+                  ? 'Rajada x3'
+                  : actionMode === 'grenade'
+                  ? 'Granada'
+                  : actionMode === 'flare'
+                  ? 'Sinalizador'
+                  : actionMode === 'medikit'
+                  ? 'Medikit'
+                  : actionMode.toUpperCase()}
+              </strong>{' '}
+              · Selecione o alvo
+            </span>
+            <button
+              className="aim-cancel-btn"
+              onClick={() => {
+                setActionMode('move');
+                setTouchConfirm(null);
+                sfx.playUiClick();
+              }}
+              title="Cancelar modo de mira (ESC)"
+              aria-label="Cancelar mira"
+            >
+              ✕
+            </button>
           </div>
         )}
 

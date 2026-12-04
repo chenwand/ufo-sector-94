@@ -224,7 +224,9 @@ export default function HQScreen({
             setTab('radar');
           }}
         >
-          <Icon name="radar" size={18} /> RADAR DO SETOR 94 ({campaign.contacts.length})
+          <Icon name="radar" size={16} />
+          <span className="tab-full">RADAR DO SETOR 94 ({campaign.contacts.length})</span>
+          <span className="tab-short">Radar ({campaign.contacts.length})</span>
         </button>
         <button
           className={`hq-tab ${tab === 'research' ? 'active' : ''}`}
@@ -233,7 +235,11 @@ export default function HQScreen({
             setTab('research');
           }}
         >
-          <Icon name="lab" size={18} /> LABORATÓRIO &amp; DOSSIÊS {unreadCount > 0 ? `(${unreadCount} NOVO!)` : ''}
+          <Icon name="lab" size={16} />
+          <span className="tab-full">
+            LABORATÓRIO &amp; DOSSIÊS {unreadCount > 0 ? `(${unreadCount} NOVO!)` : ''}
+          </span>
+          <span className="tab-short">Lab{unreadCount > 0 ? ` (${unreadCount})` : ''}</span>
         </button>
         <button
           className={`hq-tab ${tab === 'hangar' ? 'active' : ''}`}
@@ -242,7 +248,9 @@ export default function HQScreen({
             setTab('hangar');
           }}
         >
-          <Icon name="wrench" size={18} /> OFICINA &amp; HANGAR ({campaign.interceptor.name})
+          <Icon name="wrench" size={16} />
+          <span className="tab-full">OFICINA &amp; HANGAR ({campaign.interceptor.name})</span>
+          <span className="tab-short">Oficina</span>
         </button>
         <button
           className={`hq-tab ${tab === 'barracks' ? 'active' : ''}`}
@@ -251,7 +259,9 @@ export default function HQScreen({
             setTab('barracks');
           }}
         >
-          <Icon name="helmet" size={18} /> QUARTEL &amp; MEMORIAL ({readySquad.length}/4 PRONTOS)
+          <Icon name="helmet" size={16} />
+          <span className="tab-full">QUARTEL &amp; MEMORIAL ({readySquad.length}/4 PRONTOS)</span>
+          <span className="tab-short">Time ({readySquad.length}/4)</span>
         </button>
       </nav>
 

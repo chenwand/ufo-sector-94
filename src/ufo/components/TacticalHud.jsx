@@ -30,6 +30,11 @@ export default function TacticalHud({
   const selWeapon = sel ? WEAPONS[sel.weaponId] : null;
   const recentLogs = (logs || []).slice(0, 3);
 
+  const pickMode = (mode) => {
+    onSetActionMode(actionMode === mode ? 'move' : mode);
+    setMobileExpanded(false);
+  };
+
   return (
     <>
       {/* Subtle floating combat event feed (replaces bulky permanent log box!) */}
@@ -212,7 +217,7 @@ export default function TacticalHud({
                 sel.tu < getShotTuCost(sel, 'snap') ||
                 (!selWeapon.infiniteAmmo && sel.ammo <= 0)
               }
-              onClick={() => onSetActionMode(actionMode === 'snap' ? 'move' : 'snap')}
+              onClick={() => pickMode('snap')}
               title="Tiro Rápido [1]"
             >
               <Icon name="snap" size={20} />
@@ -227,7 +232,7 @@ export default function TacticalHud({
                 sel.tu < getShotTuCost(sel, 'aimed') ||
                 (!selWeapon.infiniteAmmo && sel.ammo <= 0)
               }
-              onClick={() => onSetActionMode(actionMode === 'aimed' ? 'move' : 'aimed')}
+              onClick={() => pickMode('aimed')}
               title="Tiro Mirado [2]"
             >
               <Icon name="aimed" size={20} />
@@ -243,7 +248,7 @@ export default function TacticalHud({
                   sel.tu < getShotTuCost(sel, 'auto') ||
                   (!selWeapon.infiniteAmmo && sel.ammo <= 0)
                 }
-                onClick={() => onSetActionMode(actionMode === 'auto' ? 'move' : 'auto')}
+                onClick={() => pickMode('auto')}
                 title="Rajada x3 [3]"
               >
                 <Icon name="auto" size={20} />
@@ -255,7 +260,7 @@ export default function TacticalHud({
             <button
               className={`act-tile explosive ${actionMode === 'grenade' ? 'selected' : ''}`}
               disabled={phase !== 'player' || sel.grenades <= 0 || sel.tu < GRENADE_SPEC.tuCost}
-              onClick={() => onSetActionMode(actionMode === 'grenade' ? 'move' : 'grenade')}
+              onClick={() => pickMode('grenade')}
               title="Granada [G]"
             >
               <Icon name="grenade" size={20} />
@@ -266,7 +271,7 @@ export default function TacticalHud({
             <button
               className={`act-tile explosive ${actionMode === 'flare' ? 'selected' : ''}`}
               disabled={phase !== 'player' || (sel.flares || 0) <= 0 || sel.tu < FLARE_SPEC.tuCost}
-              onClick={() => onSetActionMode(actionMode === 'flare' ? 'move' : 'flare')}
+              onClick={() => pickMode('flare')}
               title="Sinalizador Noturno [F]"
             >
               <Icon name="flare" size={20} />
@@ -289,7 +294,7 @@ export default function TacticalHud({
               <button
                 className={`act-tile heal ${actionMode === 'medikit' ? 'selected' : ''}`}
                 disabled={phase !== 'player' || sel.tu < TU_COSTS.MEDIKIT}
-                onClick={() => onSetActionMode(actionMode === 'medikit' ? 'move' : 'medikit')}
+                onClick={() => pickMode('medikit')}
                 title="Medikit [H]"
               >
                 <Icon name="medikit" size={20} />
