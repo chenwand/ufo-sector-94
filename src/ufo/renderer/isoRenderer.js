@@ -309,7 +309,10 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
   ctx.fillRect(0, 0, width, height);
 
   ctx.save();
-  ctx.translate(width / 2, height / 2);
+  const shakeAmt = (fxState?.shake2d || 0) * 32;
+  const shakeX = shakeAmt > 0.3 ? (Math.random() - 0.5) * shakeAmt : 0;
+  const shakeY = shakeAmt > 0.3 ? (Math.random() - 0.5) * shakeAmt : 0;
+  ctx.translate(width / 2 + shakeX, height / 2 + shakeY);
   ctx.scale(camera.zoom, camera.zoom);
   ctx.translate(camera.x, camera.y);
 
@@ -552,6 +555,19 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
           drawSoldierSprite(ctx, pos.x, pos.y, u, u.id === selectedUnitId, false, shooting, time);
         } else {
           drawSectoidSprite(ctx, pos.x, pos.y, u, false, shooting, time);
+        }
+
+        // Crisp 2D Hit Impact Flash synced with 2.5D emissive hit flash!
+        const hitStart = fxState?.hitFlashes?.get(u.id);
+        if (!isDying && hitStart && time - hitStart < 230) {
+          const fp = 1 - (time - hitStart) / 230;
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = fp > 0.5 ? `rgba(255, 255, 255, ${0.65 * fp})` : `rgba(255, 65, 65, ${0.65 * fp})`;
+          ctx.beginPath();
+          ctx.arc(pos.x, pos.y - 6, 18, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
         }
       }
 

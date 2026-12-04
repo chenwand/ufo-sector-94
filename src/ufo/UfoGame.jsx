@@ -106,6 +106,7 @@ export default function UfoGame({
     recoils: new Map(),
     hitFlashes: new Map(),
     deathAnims: new Map(),
+    shake2d: 0,
   });
 
   // React HUD snapshot state
@@ -266,6 +267,7 @@ export default function UfoGame({
         recoils: new Map(),
         hitFlashes: new Map(),
         deathAnims: new Map(),
+        shake2d: 0,
       };
       busyRef.current = false;
 
@@ -344,6 +346,7 @@ export default function UfoGame({
         const cur = queue.shift();
         sfx.playExplosion(cur.radius > 2.6);
         hd2dRef.current?.spawnExplosion(cur.x, cur.y, cur.radius);
+        fxRef.current.shake2d = Math.max(fxRef.current.shake2d || 0, 0.48);
         fxRef.current.explosions.push({
           x: cur.x,
           y: cur.y,
@@ -422,7 +425,9 @@ export default function UfoGame({
         if (viewModeRef.current === 'hd2d' && hd2dRef.current) {
           hd2dRef.current.smoothCenterOn(shooter.x, shooter.y);
         } else {
-          centerCameraOn(shooter.x, shooter.y);
+          const iso = gridToIso(shooter.x, shooter.y);
+          cameraRef.current.targetX = -iso.x;
+          cameraRef.current.targetY = -iso.y;
         }
         await sleep(320);
       }
@@ -442,9 +447,9 @@ export default function UfoGame({
           weapon.projectileColor || '#ffd466',
           weapon.projectileType === 'plasma' ? 12 : weapon.projectileType === 'laser' ? 10 : 9
         );
-        hd2dRef.current?.triggerShake(
-          weapon.projectileType === 'plasma' || weapon.id === 'heavy_cannon' ? 0.14 : 0.05
-        );
+        const shotShake = weapon.projectileType === 'plasma' || weapon.id === 'heavy_cannon' ? 0.14 : 0.05;
+        hd2dRef.current?.triggerShake(shotShake);
+        fxRef.current.shake2d = Math.max(fxRef.current.shake2d || 0, shotShake);
 
         const duration = weapon.projectileType === 'laser' ? 160 : 210;
         fxRef.current.projectiles.push({
@@ -466,6 +471,7 @@ export default function UfoGame({
           if (shotRes.killed) {
             fxRef.current.deathAnims.set(hu.id, { start: performance.now() });
             hd2dRef.current?.triggerShake(0.22);
+            fxRef.current.shake2d = Math.max(fxRef.current.shake2d || 0, 0.22);
             if (hu.team === 'alien') sfx.playAlienDeath();
             else sfx.playSoldierHurt();
             addPopup(hu.x, hu.y, `-${shotRes.damage} ELIMINADO!`, hu.team === 'alien' ? '#69db7c' : '#ff4d4f');
@@ -511,7 +517,7 @@ export default function UfoGame({
         setTimeout(() => setReactionAlert(null), 420);
       }
     },
-    [addPopup, centerCameraOn, checkMissionEnd, pushLog, syncHud, triggerExplosion]
+    [addPopup, checkMissionEnd, pushLog, syncHud, triggerExplosion]
   );
 
   // Move any unit step-by-step along a path, checking Fog of War & Reaction Fire each tile!
@@ -1140,6 +1146,28 @@ export default function UfoGame({
         p.progress = Math.min(1, (now - p.start) / p.duration);
         return now - p.start < p.duration;
       });
+      if (fx.shake2d > 0.002) {
+        fx.shake2d *= Math.pow(0.04, dt);
+      } else {
+        fx.shake2d = 0;
+      }
+      // Smooth 2D camera glide (matches 2.5D smoothCenterOn!)
+      if (cameraRef.current.targetX != null && cameraRef.current.targetY != null) {
+        const alpha = Math.min(1, dt * 6.5);
+        cameraRef.current.x += (cameraRef.current.targetX - cameraRef.current.x) * alpha;
+        cameraRef.current.y += (cameraRef.current.targetY - cameraRef.current.y) * alpha;
+        if (
+          Math.hypot(
+            cameraRef.current.targetX - cameraRef.current.x,
+            cameraRef.current.targetY - cameraRef.current.y
+          ) < 1.5
+        ) {
+          cameraRef.current.x = cameraRef.current.targetX;
+          cameraRef.current.y = cameraRef.current.targetY;
+          cameraRef.current.targetX = null;
+          cameraRef.current.targetY = null;
+        }
+      }
 
       const g = gameRef.current;
       if (g) {
@@ -1330,6 +1358,8 @@ export default function UfoGame({
         if (viewModeRef.current === 'hd2d' && hd2dRef.current) {
           hd2dRef.current.panScreen(dx, dy);
         } else {
+          cameraRef.current.targetX = null;
+          cameraRef.current.targetY = null;
           cameraRef.current.x += dx / cameraRef.current.zoom;
           cameraRef.current.y += dy / cameraRef.current.zoom;
         }
@@ -1637,14 +1667,25 @@ export default function UfoGame({
             sfx.startAmbience();
             if (musicEnabled) music.start();
             setPhase('player');
-            // Cinematic Falcão-1 landing zone pan -> squad leader!
+            // Cinematic Falcão-1 landing zone pan -> squad leader (both 2.5D & 2D!)
             const g = gameRef.current;
             const leader = g?.units?.find((u) => u.team === 'xcom' && u.alive);
-            if (viewModeRef.current === 'hd2d' && hd2dRef.current && leader) {
-              hd2dRef.current.centerOn(1.2, 19.2);
-              setTimeout(() => {
-                hd2dRef.current?.smoothCenterOn(leader.x, leader.y);
-              }, 260);
+            if (leader) {
+              if (viewModeRef.current === 'hd2d' && hd2dRef.current) {
+                hd2dRef.current.centerOn(1.2, 19.2);
+                setTimeout(() => {
+                  hd2dRef.current?.smoothCenterOn(leader.x, leader.y);
+                }, 260);
+              } else {
+                const startIso = gridToIso(1.2, 19.2);
+                const endIso = gridToIso(leader.x, leader.y);
+                cameraRef.current.x = -startIso.x;
+                cameraRef.current.y = -startIso.y;
+                setTimeout(() => {
+                  cameraRef.current.targetX = -endIso.x;
+                  cameraRef.current.targetY = -endIso.y;
+                }, 260);
+              }
             }
           }}
           onNewMission={() => initNewMission(true)}
