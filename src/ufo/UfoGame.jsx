@@ -1804,41 +1804,59 @@ export default function UfoGame({
           const { shooter, shotRes, weapon } = ev;
           playWeaponSound(weapon.sound);
           fx.recoils.set(shooter.id, now);
-          const dirX = shotRes.endX - shooter.x;
-          const dirY = shotRes.endY - shooter.y;
-          const len = Math.max(0.01, Math.hypot(dirX, dirY));
-          hd2dRef.current?.spawnMuzzleFlash(shooter.x, shooter.y, dirX / len, dirY / len, weapon.projectile);
+          hd2dRef.current?.triggerMuzzleFlash(
+            shooter.x,
+            shooter.y,
+            weapon.projectileColor || '#ffd466',
+            weapon.projectileType === 'plasma' ? 12 : weapon.projectileType === 'laser' ? 10 : 9
+          );
+          const shotShake = weapon.projectileType === 'plasma' || weapon.id === 'heavy_cannon' ? 0.1 : 0.035;
+          hd2dRef.current?.triggerShake(shotShake);
+          fx.shake2d = Math.max(fx.shake2d || 0, shotShake);
+          const toPos = shotRes.to || { x: shooter.x, y: shooter.y };
           fx.projectiles.push({
-            from: { x: shooter.x, y: shooter.y },
-            to: { x: shotRes.endX, y: shotRes.endY },
-            type: weapon.projectile,
-            color: weapon.color,
+            from: shotRes.from || { x: shooter.x, y: shooter.y },
+            to: toPos,
+            type: weapon.projectileType,
+            color: weapon.projectileColor,
             start: now,
-            duration: 180,
+            duration: weapon.projectileType === 'laser' ? 150 : 190,
             progress: 0,
           });
           if (shotRes.hitType === 'unit' && shotRes.hitUnit) {
             const hu = shotRes.hitUnit;
             fx.hitFlashes.set(hu.id, now);
-            hd2dRef.current?.spawnImpact(shotRes.endX, shotRes.endY, weapon.projectile);
+            hd2dRef.current?.spawnImpact(hu.x, hu.y, hu.team === 'alien' ? 'alien' : 'xcom');
             if (shotRes.killed) {
               fx.deathAnims.set(hu.id, { start: now });
+              hd2dRef.current?.triggerShake(0.2);
+              fx.shake2d = Math.max(fx.shake2d || 0, 0.2);
               if (hu.team === 'alien') {
                 sfx.playAlienDeath();
                 cbs.addPopup?.(hu.x, hu.y, `-${shotRes.damage} ABATIDO!`, '#5cff9d');
                 cbs.pushLog?.(`💥 ${shooter.name} eliminou ${hu.name}!`, 'hit');
               } else {
-                sfx.playSoldierDeath();
+                sfx.playSoldierHurt();
                 cbs.addPopup?.(hu.x, hu.y, `-${shotRes.damage} KIA!`, '#ff4d4d');
                 cbs.pushLog?.(`☠️ ${hu.name} foi abatido por ${shooter.name}!`, 'danger');
               }
               needMissionCheck = true;
             } else {
-              sfx.playHit();
+              if (hu.team === 'xcom') sfx.playSoldierHurt();
+              else sfx.playHit();
               cbs.addPopup?.(hu.x, hu.y, `-${shotRes.damage}`, hu.team === 'alien' ? '#ffe066' : '#ff6b6b');
             }
           } else if (shotRes.hitType === 'object') {
-            hd2dRef.current?.spawnImpact(shotRes.endX, shotRes.endY, weapon.projectile);
+            sfx.playHit();
+            hd2dRef.current?.spawnImpact(
+              toPos.x,
+              toPos.y,
+              weapon.projectileType === 'plasma' ? 'plasma' : weapon.projectileType === 'laser' ? 'laser' : 'wall'
+            );
+            if (shotRes.destroyedObject) {
+              sfx.playDestroyStructure(shotRes.destroyedObject);
+              cbs.addPopup?.(toPos.x, toPos.y, `${shotRes.destroyedObject.toUpperCase()} DESTRUÍDO!`, '#ffa940');
+            }
           }
         }
 
@@ -1853,7 +1871,7 @@ export default function UfoGame({
           }
         }
         for (const ce of events.chainExplosions) {
-          cbs.triggerExplosion?.(ce.x, ce.y, 2, 55, ce.shooter);
+          cbs.triggerExplosion?.(ce.x, ce.y, ce.shooter, 3.2, 65, 100, 'REATOR OVNI');
           needMissionCheck = true;
         }
         for (const civ of events.civilianRescued) {
