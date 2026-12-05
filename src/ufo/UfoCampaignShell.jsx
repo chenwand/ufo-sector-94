@@ -38,6 +38,7 @@ export default function UfoCampaignShell({ onSwitchGame }) {
   const [savedCampaign, setSavedCampaign] = useState(() => loadCampaign(1));
   const [campaign, setCampaign] = useState(null);
   const [screen, setScreen] = useState('menu'); // 'menu' | 'hq' | 'battle' | 'skirmish'
+  const [combatMode, setCombatMode] = useState('turns'); // 'turns' | 'realtime'
   const [skirmishOrigin, setSkirmishOrigin] = useState('menu'); // 'menu' | 'hq'
   const [activeCutscene, setActiveCutscene] = useState(null); // { cutscene, onDone }
   const prevActRef = useRef(null);
@@ -241,7 +242,8 @@ export default function UfoCampaignShell({ onSwitchGame }) {
   if (screen === 'battle' && campaign && activeMissionConfig) {
     return (
       <UfoGame
-        key={activeMissionConfig.id}
+        key={`${activeMissionConfig.id}_${combatMode}`}
+        combatMode={combatMode}
         campaignMission={activeMissionConfig}
         campaignSquad={activeBattleSquad}
         onMissionComplete={handleMissionComplete}
@@ -265,6 +267,7 @@ export default function UfoCampaignShell({ onSwitchGame }) {
   if (screen === 'skirmish') {
     return (
       <UfoGame
+        combatMode={combatMode}
         onReturnToHQ={() => {
           sfx.stopAmbience();
           sfx.playUiClick();
@@ -360,6 +363,54 @@ export default function UfoCampaignShell({ onSwitchGame }) {
           <strong>Falcão-1</strong> em combates táticos 2.5D HD-2D e decifre os dossiês confidenciais antes que
           o Sinal alcance o espaço profundo.
         </p>
+
+        {/* Combat Mode Selector: Classic Turn-Based vs Real-Time (No Pause) */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 10 }}>
+          <button
+            type="button"
+            onClick={() => {
+              setCombatMode('turns');
+              sfx.playUiClick();
+            }}
+            className={`retro-btn sm ${combatMode === 'turns' ? 'toggled' : ''}`}
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'flex-start',
+              padding: '7px 10px',
+              borderColor: combatMode === 'turns' ? '#5cff9d' : undefined,
+            }}
+          >
+            <strong style={{ fontSize: 11, color: combatMode === 'turns' ? '#5cff9d' : '#cfe3f5' }}>
+              ♟️ MODO TURNOS (ORIGINAL)
+            </strong>
+            <small style={{ fontSize: 10, color: '#94a3b8' }}>
+              X-COM 1994 clássico com Time Units e Tiro de Reação
+            </small>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCombatMode('realtime');
+              sfx.playUiClick();
+            }}
+            className={`retro-btn sm ${combatMode === 'realtime' ? 'fire' : ''}`}
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'flex-start',
+              padding: '7px 10px',
+              borderColor: combatMode === 'realtime' ? '#ffa940' : undefined,
+            }}
+          >
+            <strong style={{ fontSize: 11, color: combatMode === 'realtime' ? '#ffd43b' : '#cfe3f5' }}>
+              ⚡ MODO TEMPO REAL (SEM PAUSAS)
+            </strong>
+            <small style={{ fontSize: 10, color: '#94a3b8' }}>
+              Controle 1 Líder (WASD + Mouse) + esquadrão autônomo (Q/E)
+            </small>
+          </button>
+        </div>
 
         {/* 3 Campaign Save Slots Selector */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 10 }}>

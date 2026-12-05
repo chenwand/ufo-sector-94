@@ -20,6 +20,7 @@ export default function TacticalHud({
   phase,
   reservedVal,
   logs,
+  combatMode = 'turns',
   onSelectSoldier,
   onSetActionMode,
   onReload,
@@ -29,6 +30,7 @@ export default function TacticalHud({
   onNextSoldier,
   onEndTurn,
 }) {
+  const isRealtime = combatMode === 'realtime';
   const [mobileExpanded, setMobileExpanded] = useState(false);
   const sel = hud?.selected;
   const selWeapon = sel ? WEAPONS[sel.weaponId] : null;
@@ -110,14 +112,16 @@ export default function TacticalHud({
               <span>{sel.grenades}</span>
             </button>
 
-            <button
-              className="act-tile end-turn mq-btn"
-              disabled={phase !== 'player'}
-              onClick={onEndTurn}
-            >
-              <Icon name="endturn" size={17} />
-              <span>Fim</span>
-            </button>
+            {!isRealtime && (
+              <button
+                className="act-tile end-turn mq-btn"
+                disabled={phase !== 'player'}
+                onClick={onEndTurn}
+              >
+                <Icon name="endturn" size={17} />
+                <span>Fim</span>
+              </button>
+            )}
 
             <button
               className="act-tile mq-btn"
@@ -397,15 +401,30 @@ export default function TacticalHud({
             <Icon name="next" size={16} />
             <span>Próx.</span>
           </button>
-          <button
-            className="turn-end-btn"
-            disabled={phase !== 'player'}
-            onClick={onEndTurn}
-            title="Encerrar Turno [ENTER]"
-          >
-            <span>Encerrar Turno</span>
-            <Icon name="endturn" size={16} />
-          </button>
+          {!isRealtime ? (
+            <button
+              className="turn-end-btn"
+              disabled={phase !== 'player'}
+              onClick={onEndTurn}
+              title="Encerrar Turno [ENTER]"
+            >
+              <span>Encerrar Turno</span>
+              <Icon name="endturn" size={16} />
+            </button>
+          ) : (
+            <div
+              className="turn-end-btn"
+              style={{
+                background: 'linear-gradient(135deg, rgba(16, 68, 42, 0.92), rgba(10, 42, 28, 0.96))',
+                borderColor: 'rgba(92, 255, 157, 0.55)',
+                color: '#8ce99a',
+                cursor: 'default',
+                pointerEvents: 'none',
+              }}
+            >
+              <span>⚡ TEMPO REAL</span>
+            </div>
+          )}
         </div>
       </footer>
     </>

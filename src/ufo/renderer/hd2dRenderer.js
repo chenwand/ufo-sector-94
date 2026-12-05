@@ -1245,11 +1245,13 @@ export class HD2DRenderer {
 
     // 2. Sync Paper-Cutout 2D Pixel-Art Units in 3D Space
     const animPos = fxState?.movingUnit;
+    const animMap = fxState?.movingUnits;
     const seenUnitIds = new Set();
 
     for (const u of units) {
-      const gx = animPos && animPos.id === u.id ? animPos.gx : u.x;
-      const gy = animPos && animPos.id === u.id ? animPos.gy : u.y;
+      const rtPos = animMap?.get(u.id);
+      const gx = rtPos ? rtPos.gx : animPos && animPos.id === u.id ? animPos.gx : u.x;
+      const gy = rtPos ? rtPos.gy : animPos && animPos.id === u.id ? animPos.gy : u.y;
       const tileVis = grid[Math.round(gy)]?.[Math.round(gx)]?.visible;
       const deathAnim = fxState?.deathAnims?.get(u.id);
       const isDying = Boolean(!u.alive && deathAnim && time - deathAnim.start < 440);
@@ -1262,7 +1264,7 @@ export class HD2DRenderer {
       }
 
       seenUnitIds.add(u.id);
-      const isMoving = Boolean(animPos && animPos.id === u.id);
+      const isMoving = Boolean((rtPos && rtPos.moving) || (animPos && animPos.id === u.id));
 
       // Compute 4-directional facing relative to camera (front/back + left/right flip while orbiting!)
       const [fdx, fdz] = FACING_VECTORS[((u.facing % 8) + 8) % 8];
@@ -1413,8 +1415,9 @@ export class HD2DRenderer {
 
     const sel = units.find((u) => u.id === selectedUnitId && u.alive);
     if (sel) {
-      const sgx = animPos && animPos.id === sel.id ? animPos.gx : sel.x;
-      const sgy = animPos && animPos.id === sel.id ? animPos.gy : sel.y;
+      const selRt = animMap?.get(sel.id);
+      const sgx = selRt ? selRt.gx : animPos && animPos.id === sel.id ? animPos.gx : sel.x;
+      const sgy = selRt ? selRt.gy : animPos && animPos.id === sel.id ? animPos.gy : sel.y;
       const sBaseY = getTileBaseY(grid, sgx, sgy);
       const [fdx, fdz] = FACING_VECTORS[((sel.facing % 8) + 8) % 8];
       this.soldierLight.intensity = 3.4;

@@ -40,6 +40,7 @@ import {
   isAtMapEscapeEdge,
   adjustMorale,
 } from './engine/morale';
+import { createRealtimeState, stepRealtimeTick } from './engine/realtimeEngine';
 import { planAlienAction } from './engine/ai';
 import {
   renderBattlescape,
@@ -98,6 +99,7 @@ function finalizeTerrorRescue(gameState) {
 
 export default function UfoGame({
   onSwitchGame,
+  combatMode = 'turns', // 'turns' | 'realtime'
   campaignMission = null,
   campaignSquad = null,
   onMissionComplete = null,
@@ -112,6 +114,16 @@ export default function UfoGame({
   const overlayCanvasRef = useRef(null);
   const hd2dRef = useRef(null);
   const containerRef = useRef(null);
+
+  const isRealtime = combatMode === 'realtime';
+  const isRealtimeRef = useRef(isRealtime);
+  useEffect(() => {
+    isRealtimeRef.current = isRealtime;
+  }, [isRealtime]);
+  const rtRef = useRef(null);
+  const rtFireTargetRef = useRef(null);
+  const [rtStance, setRtStance] = useState('engage'); // 'regroup' | 'engage'
+  const phaseRef = useRef('briefing');
 
   // Core mutable refs for smooth 60fps canvas + async turn animation
   const gameRef = useRef(null);
@@ -143,6 +155,10 @@ export default function UfoGame({
   const [actionMode, setActionModeState] = useState('move');
   const [selectedId, setSelectedIdState] = useState('sol_1');
   const [phase, setPhase] = useState('briefing'); // 'briefing' | 'player' | 'alien' | 'victory' | 'defeat'
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+  const rtCallbacksRef = useRef({});
   const [alienBanner, setAlienBanner] = useState('');
   const [reactionAlert, setReactionAlert] = useState(null); // { shooterName, team }
   const [logs, setLogs] = useState([]);
@@ -296,6 +312,7 @@ export default function UfoGame({
       if (!u) return;
       selectedIdRef.current = u.id;
       setSelectedIdState(u.id);
+      if (rtRef.current) rtRef.current.leaderId = u.id;
       setActionMode('move');
       if (center) centerCameraOn(u.x, u.y);
       sfx.playUiClick();
@@ -327,6 +344,7 @@ export default function UfoGame({
       gameRef.current = mission;
       fxRef.current = {
         movingUnit: null,
+        movingUnits: new Map(),
         projectiles: [],
         explosions: [],
         popups: [],
@@ -340,6 +358,9 @@ export default function UfoGame({
       const first = mission.units.find((u) => u.team === 'xcom' && u.alive);
       selectedIdRef.current = first ? first.id : 'sol_1';
       setSelectedIdState(selectedIdRef.current);
+      rtRef.current = isRealtimeRef.current && first ? createRealtimeState(mission, first.id) : null;
+      rtFireTargetRef.current = null;
+      setRtStance('engage');
       setActionMode('move');
       setAlienBanner('');
       setDropshipPanic(null);
@@ -353,7 +374,9 @@ export default function UfoGame({
         },
         {
           id: 'init_2',
-          text: 'Dica: Deixe TU sobrando para Tiro de Reação (Overwatch) no turno alienígena!',
+          text: isRealtimeRef.current
+            ? '⚡ TEMPO REAL: WASD/Setas movem o Líder · Clique p/ atirar ou mover · Q Reunir · E Fogo Livre · Tab/1-4 Trocar.'
+            : 'Dica: Deixe TU sobrando para Tiro de Reação (Overwatch) no turno alienígena!',
           type: 'info',
         },
       ]);
@@ -1245,14 +1268,29 @@ export default function UfoGame({
           return;
         }
 
-        // Clicking a visible alien in move mode switches smoothly to Snap Shot aim!
+        // Clicking a visible alien in move mode switches smoothly to Snap Shot aim (or fires immediately in Real-Time!)
         const clickedAlien = g.units.find(
           (u) => u.team === 'alien' && u.alive && u.x === tx && u.y === ty && g.grid[ty][tx].visible
         );
         if (clickedAlien) {
+          if (isRealtimeRef.current && rtRef.current) {
+            rtFireTargetRef.current = { x: tx, y: ty };
+            return;
+          }
           setActionMode('snap');
           updateHoverPreview({ x: tx, y: ty });
           sfx.playUiClick();
+          return;
+        }
+
+        // Real-Time Mode: click-to-move sets continuous A* path on the Leader (no turn/TU lock!)
+        if (isRealtimeRef.current && rtRef.current) {
+          const pathRes = findPath(g.grid, g.units, sel.x, sel.y, tx, ty, sel.id);
+          if (pathRes && pathRes.path.length > 0) {
+            const info = rtRef.current.rtUnits.get(sel.id);
+            if (info) info.path = pathRes.path.map((st) => ({ x: st.x, y: st.y }));
+          }
+          previewPathRef.current = null;
           return;
         }
 
@@ -1288,6 +1326,11 @@ export default function UfoGame({
       // 2. WEAPON FIRE MODES (snap / aimed / auto)
       if (mode === 'snap' || mode === 'aimed' || mode === 'auto') {
         if (tx === sel.x && ty === sel.y) return;
+        if (isRealtimeRef.current && rtRef.current) {
+          rtFireTargetRef.current = { x: tx, y: ty };
+          setActionMode('move');
+          return;
+        }
         const weapon = WEAPONS[sel.weaponId];
         const tuCost = getShotTuCost(sel, mode);
         if (sel.tu < tuCost) {
@@ -1534,6 +1577,53 @@ export default function UfoGame({
       const g = gameRef.current;
       const sel = g?.units.find((u) => u.id === selectedIdRef.current && u.alive);
 
+      if (isRealtimeRef.current && rtRef.current) {
+        if (k === 'q') {
+          rtRef.current.stance = 'regroup';
+          setRtStance('regroup');
+          sfx.playUiClick();
+          pushLog('📣 Ordem de Esquadrão [Q]: REUNIR junto ao Líder!', 'info');
+          return;
+        }
+        if (k === 'e') {
+          rtRef.current.stance = 'engage';
+          setRtStance('engage');
+          sfx.playUiClick();
+          pushLog('📣 Ordem de Esquadrão [E]: AVANÇAR / FOGO LIVRE!', 'info');
+          return;
+        }
+        if (k === '1' || k === '2' || k === '3' || k === '4') {
+          const xcomList = g?.units.filter((u) => u.team === 'xcom') || [];
+          const pick = xcomList[Number(k) - 1];
+          if (pick && pick.alive) {
+            selectSoldier(pick.id, true);
+          }
+          return;
+        }
+        if (k === '[' && hd2dRef.current) {
+          hd2dRef.current.rotateBy(-Math.PI / 4);
+          return;
+        }
+        if (k === ']' && hd2dRef.current) {
+          hd2dRef.current.rotateBy(Math.PI / 4);
+          return;
+        }
+        if (k === 'r' && sel) {
+          const w = WEAPONS[sel.weaponId];
+          const info = rtRef.current.rtUnits.get(sel.id);
+          if (w && !w.infiniteAmmo && sel.ammo < w.maxAmmo && info && info.reloadTimer <= 0) {
+            info.reloadTimer = 1.45;
+            sfx.playReload();
+            addPopup(sel.x, sel.y, 'RECARREGANDO...', '#7ce8ff');
+          }
+          return;
+        }
+        if (k === 'enter') {
+          e.preventDefault();
+          return;
+        }
+      }
+
       if (k === 'escape') {
         setActionMode('move');
       } else if (k === 'tab') {
@@ -1576,7 +1666,7 @@ export default function UfoGame({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [centerCameraOn, handleEndTurn, handleNextSoldier, handleReload, handleToggleKneel, phase, setActionMode]);
+  }, [addPopup, centerCameraOn, handleEndTurn, handleNextSoldier, handleReload, handleToggleKneel, phase, pushLog, selectSoldier, setActionMode]);
 
   // Initialize / dispose Three.js HD-2D renderer when viewMode is 'hd2d'
   useEffect(() => {
@@ -1606,32 +1696,179 @@ export default function UfoGame({
     };
   }, [viewMode]);
 
+  // Keep fresh callbacks accessible to the 60FPS Real-Time loop without restarting RAF
+  useEffect(() => {
+    rtCallbacksRef.current = {
+      syncHud,
+      checkMissionEnd,
+      pushLog,
+      addPopup,
+      triggerExplosion,
+    };
+  }, [syncHud, checkMissionEnd, pushLog, addPopup, triggerExplosion]);
+
   // 60FPS Animation & Render Loop (supports both 2.5D HD-2D Three.js & Classic 2D Canvas)
   useEffect(() => {
     let rafId;
     let lastTime = performance.now();
+    let lastHudSync = 0;
 
     const loop = (now) => {
       const dt = Math.min(50, now - lastTime) / 1000;
       lastTime = now;
 
-      // Keyboard camera pan
+      // Keyboard input
       const ks = keysRef.current;
       const forward = (ks.has('w') || ks.has('arrowup') ? 1 : 0) - (ks.has('s') || ks.has('arrowdown') ? 1 : 0);
       const right = (ks.has('d') || ks.has('arrowright') ? 1 : 0) - (ks.has('a') || ks.has('arrowleft') ? 1 : 0);
 
-      if (viewModeRef.current === 'hd2d' && hd2dRef.current) {
+      const g = gameRef.current;
+      const fx = fxRef.current;
+      const activeRealtime =
+        isRealtimeRef.current && phaseRef.current === 'player' && rtRef.current && g;
+
+      if (activeRealtime) {
+        // Real-Time Mode (No-Pause): WASD/Arrows move the Leader relative to camera orientation
+        let moveX = 0;
+        let moveY = 0;
         if (forward !== 0 || right !== 0) {
-          hd2dRef.current.panDirectional(forward, right, dt);
+          if (viewModeRef.current === 'hd2d' && hd2dRef.current) {
+            const yaw = hd2dRef.current.camYaw || 0;
+            moveX = right * Math.cos(yaw) - forward * Math.sin(yaw);
+            moveY = -right * Math.sin(yaw) - forward * Math.cos(yaw);
+          } else {
+            moveX = right - forward;
+            moveY = -right - forward;
+          }
+        }
+
+        const fireTarget = rtFireTargetRef.current;
+        rtFireTargetRef.current = null;
+        const rt = rtRef.current;
+        const events = stepRealtimeTick(g, rt, { moveX, moveY, fireTarget }, dt);
+
+        // Sync smooth multi-unit interpolation map for 2.5D & 2D renderers
+        if (!fx.movingUnits) fx.movingUnits = new Map();
+        fx.movingUnits.clear();
+        for (const u of g.units) {
+          if (!u.alive) continue;
+          const info = rt.rtUnits.get(u.id);
+          if (info && (info.moving || Math.abs(info.rx - u.x) > 0.02 || Math.abs(info.ry - u.y) > 0.02)) {
+            fx.movingUnits.set(u.id, { x: info.rx, y: info.ry, moving: info.moving });
+          }
+        }
+
+        // Smooth camera tracking of Leader when moving
+        const leader = g.units.find((u) => u.id === rt.leaderId && u.alive);
+        if (leader) {
+          const lInfo = rt.rtUnits.get(leader.id);
+          if (lInfo && lInfo.moving) {
+            if (viewModeRef.current === 'hd2d' && hd2dRef.current) {
+              hd2dRef.current.smoothCenterOn(lInfo.rx, lInfo.ry);
+            } else {
+              const iso = gridToIso(lInfo.rx, lInfo.ry);
+              cameraRef.current.targetX = -iso.x;
+              cameraRef.current.targetY = -iso.y;
+            }
+          }
+        }
+
+        const cbs = rtCallbacksRef.current;
+        let needMissionCheck = false;
+
+        if (events.doorOpened) sfx.playDoor();
+
+        if (events.leaderSwitched) {
+          selectedIdRef.current = events.leaderSwitched.id;
+          setSelectedIdState(events.leaderSwitched.id);
+          cbs.addPopup?.(events.leaderSwitched.x, events.leaderSwitched.y, '⭐ NOVO LÍDER!', '#ffd43b');
+          cbs.pushLog?.(`⚡ Líder abatido! Controle assumido por ${events.leaderSwitched.name}.`, 'warning');
+          needMissionCheck = true;
+        }
+
+        for (const ev of events.shots) {
+          const { shooter, shotRes, weapon } = ev;
+          playWeaponSound(weapon.sound);
+          fx.recoils.set(shooter.id, now);
+          const dirX = shotRes.endX - shooter.x;
+          const dirY = shotRes.endY - shooter.y;
+          const len = Math.max(0.01, Math.hypot(dirX, dirY));
+          hd2dRef.current?.spawnMuzzleFlash(shooter.x, shooter.y, dirX / len, dirY / len, weapon.projectile);
+          fx.projectiles.push({
+            from: { x: shooter.x, y: shooter.y },
+            to: { x: shotRes.endX, y: shotRes.endY },
+            type: weapon.projectile,
+            color: weapon.color,
+            start: now,
+            duration: 180,
+            progress: 0,
+          });
+          if (shotRes.hitType === 'unit' && shotRes.hitUnit) {
+            const hu = shotRes.hitUnit;
+            fx.hitFlashes.set(hu.id, now);
+            hd2dRef.current?.spawnImpact(shotRes.endX, shotRes.endY, weapon.projectile);
+            if (shotRes.killed) {
+              fx.deathAnims.set(hu.id, { start: now });
+              if (hu.team === 'alien') {
+                sfx.playAlienDeath();
+                cbs.addPopup?.(hu.x, hu.y, `-${shotRes.damage} ABATIDO!`, '#5cff9d');
+                cbs.pushLog?.(`💥 ${shooter.name} eliminou ${hu.name}!`, 'hit');
+              } else {
+                sfx.playSoldierDeath();
+                cbs.addPopup?.(hu.x, hu.y, `-${shotRes.damage} KIA!`, '#ff4d4d');
+                cbs.pushLog?.(`☠️ ${hu.name} foi abatido por ${shooter.name}!`, 'danger');
+              }
+              needMissionCheck = true;
+            } else {
+              sfx.playHit();
+              cbs.addPopup?.(hu.x, hu.y, `-${shotRes.damage}`, hu.team === 'alien' ? '#ffe066' : '#ff6b6b');
+            }
+          } else if (shotRes.hitType === 'object') {
+            hd2dRef.current?.spawnImpact(shotRes.endX, shotRes.endY, weapon.projectile);
+          }
+        }
+
+        for (const p of events.popups) {
+          cbs.addPopup?.(p.x, p.y, p.text, p.color);
+        }
+        for (const b of events.burnEvents) {
+          cbs.addPopup?.(b.unit.x, b.unit.y, `🔥 -${b.damage}`, '#ff922b');
+          if (b.killed) {
+            fx.deathAnims.set(b.unit.id, { start: now });
+            needMissionCheck = true;
+          }
+        }
+        for (const ce of events.chainExplosions) {
+          cbs.triggerExplosion?.(ce.x, ce.y, 2, 55, ce.shooter);
+          needMissionCheck = true;
+        }
+        for (const civ of events.civilianRescued) {
+          cbs.addPopup?.(civ.x, civ.y, '✅ CIVIL SALVO!', '#5cff9d');
+          cbs.pushLog?.(`🚁 ${civ.name} embarcou no Falcão-1 a salvo!`, 'victory');
+        }
+
+        if (needMissionCheck) {
+          cbs.checkMissionEnd?.();
+          cbs.syncHud?.();
+          lastHudSync = now;
+        } else if (now - lastHudSync > 180) {
+          cbs.syncHud?.();
+          lastHudSync = now;
         }
       } else {
-        const panSpeed = 380 / cameraRef.current.zoom;
-        if (forward !== 0) cameraRef.current.y += forward * panSpeed * dt;
-        if (right !== 0) cameraRef.current.x -= right * panSpeed * dt;
+        // Turn-Based Mode (Original): WASD/Arrows pan camera
+        if (viewModeRef.current === 'hd2d' && hd2dRef.current) {
+          if (forward !== 0 || right !== 0) {
+            hd2dRef.current.panDirectional(forward, right, dt);
+          }
+        } else {
+          const panSpeed = 380 / cameraRef.current.zoom;
+          if (forward !== 0) cameraRef.current.y += forward * panSpeed * dt;
+          if (right !== 0) cameraRef.current.x -= right * panSpeed * dt;
+        }
       }
 
       // Advance FX timers
-      const fx = fxRef.current;
       fx.projectiles = fx.projectiles.filter((p) => {
         p.progress = Math.min(1, (now - p.start) / p.duration);
         return now - p.start < p.duration;
@@ -1667,7 +1904,6 @@ export default function UfoGame({
         }
       }
 
-      const g = gameRef.current;
       if (g) {
         const sel = g.units.find((u) => u.id === selectedIdRef.current && u.alive);
         const uiSnapshot = {
@@ -2194,8 +2430,62 @@ export default function UfoGame({
           </div>
         )}
 
+        {/* Real-Time No-Pause Squad Command Bar (clickable for desktop + mobile/iPhone) */}
+        {isRealtime && phase === 'player' && (
+          <div
+            className="aim-banner"
+            style={{
+              top: 12,
+              background: 'rgba(8, 22, 34, 0.9)',
+              borderColor: 'rgba(92, 255, 157, 0.5)',
+              gap: 8,
+              padding: '5px 10px',
+            }}
+          >
+            <span style={{ fontSize: 11, fontWeight: 800, color: '#8ce99a', letterSpacing: 0.4 }}>
+              ⚡ TEMPO REAL
+            </span>
+            <button
+              className="retro-btn"
+              onClick={() => {
+                if (rtRef.current) rtRef.current.stance = 'regroup';
+                setRtStance('regroup');
+                sfx.playUiClick();
+                pushLog('📣 Ordem de Esquadrão [Q]: REUNIR junto ao Líder!', 'info');
+              }}
+              style={{
+                padding: '3px 8px',
+                fontSize: 11,
+                background: rtStance === 'regroup' ? 'rgba(255, 169, 64, 0.28)' : 'rgba(15, 23, 42, 0.7)',
+                borderColor: rtStance === 'regroup' ? '#ffa940' : 'rgba(148, 163, 184, 0.35)',
+                color: rtStance === 'regroup' ? '#ffe8cc' : '#cbd5e1',
+              }}
+            >
+              [Q] Reunir
+            </button>
+            <button
+              className="retro-btn"
+              onClick={() => {
+                if (rtRef.current) rtRef.current.stance = 'engage';
+                setRtStance('engage');
+                sfx.playUiClick();
+                pushLog('📣 Ordem de Esquadrão [E]: AVANÇAR / FOGO LIVRE!', 'info');
+              }}
+              style={{
+                padding: '3px 8px',
+                fontSize: 11,
+                background: rtStance === 'engage' ? 'rgba(92, 255, 157, 0.24)' : 'rgba(15, 23, 42, 0.7)',
+                borderColor: rtStance === 'engage' ? '#5cff9d' : 'rgba(148, 163, 184, 0.35)',
+                color: rtStance === 'engage' ? '#d3f9d8' : '#cbd5e1',
+              }}
+            >
+              [E] Fogo Livre
+            </button>
+          </div>
+        )}
+
         {/* Dramatic Reaction Fire Alert Pill */}
-        {phase === 'player' && hud?.turn === 1 && showQuickTips && !dropshipPanic && actionMode === 'move' && (
+        {!isRealtime && phase === 'player' && hud?.turn === 1 && showQuickTips && !dropshipPanic && actionMode === 'move' && (
           <div
             className="aim-banner"
             style={{
@@ -2355,6 +2645,7 @@ export default function UfoGame({
         phase={phase}
         reservedVal={reservedVal}
         logs={logs}
+        combatMode={combatMode}
         onSelectSoldier={selectSoldier}
         onSetActionMode={setActionMode}
         onReload={handleReload}

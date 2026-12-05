@@ -348,7 +348,11 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
   const selectedUnit = units.find((u) => u.id === selectedUnitId && u.alive);
 
   const animUnitPos = new Map();
-  if (fxState?.movingUnit) {
+  if (fxState?.movingUnits && fxState.movingUnits.size > 0) {
+    for (const [id, mp] of fxState.movingUnits.entries()) {
+      animUnitPos.set(id, { gx: mp.gx, gy: mp.gy });
+    }
+  } else if (fxState?.movingUnit) {
     animUnitPos.set(fxState.movingUnit.id, {
       gx: fxState.movingUnit.gx,
       gy: fxState.movingUnit.gy,
@@ -680,9 +684,16 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
         }
       }
 
-      // Smoothly walking unit interpolated across tiles
-      if (fxState?.movingUnit) {
-        const mu = fxState.movingUnit;
+      // Smoothly walking unit(s) interpolated across tiles (Turn-Based single + Real-Time multi!)
+      const movingList = [];
+      if (fxState?.movingUnits && fxState.movingUnits.size > 0) {
+        for (const [id, mp] of fxState.movingUnits.entries()) {
+          movingList.push({ id, gx: mp.gx, gy: mp.gy, moving: mp.moving });
+        }
+      } else if (fxState?.movingUnit) {
+        movingList.push({ ...fxState.movingUnit, moving: true });
+      }
+      for (const mu of movingList) {
         if (Math.round(mu.gx) === x && Math.round(mu.gy) === y) {
           const unitObj = units.find((u) => u.id === mu.id);
           if (unitObj && unitObj.alive) {
@@ -692,10 +703,12 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
               const mTile = grid[Math.round(mu.gy)]?.[Math.round(mu.gx)];
               if (mTile?.elevation >= 1) mPos.y -= 20;
               else if (mTile?.isRamp) mPos.y -= 8;
+              const rStart = fxState?.recoils?.get(unitObj.id);
+              const shooting = Boolean(rStart && time - rStart < 210);
               if (unitObj.team === 'xcom') {
-                drawSoldierSprite(ctx, mPos.x, mPos.y, unitObj, unitObj.id === selectedUnitId, true, false, time);
+                drawSoldierSprite(ctx, mPos.x, mPos.y, unitObj, unitObj.id === selectedUnitId, Boolean(mu.moving), shooting, time);
               } else {
-                drawSectoidSprite(ctx, mPos.x, mPos.y, unitObj, true, false, time);
+                drawSectoidSprite(ctx, mPos.x, mPos.y, unitObj, Boolean(mu.moving), shooting, time);
               }
             }
           }
