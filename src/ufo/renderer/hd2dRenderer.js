@@ -694,11 +694,47 @@ export class HD2DRenderer {
       grp.add(rim);
       obj = grp;
     } else if (objType === OBJECT.UFO_DOOR_CLOSED) {
-      const door = new THREE.Mesh(new THREE.BoxGeometry(0.94, 1.48, 0.94), mat);
-      door.position.y = 0.74;
-      door.castShadow = true;
-      door.receiveShadow = true;
-      obj = door;
+      // Unmistakable Alien Airlock Hatch: dark metallic frame + glowing cyan-green energy seal!
+      const grp = new THREE.Group();
+      const frameMat = new THREE.MeshStandardMaterial({
+        color: visible ? 0x1e2c38 : 0x0f171f,
+        metalness: 0.72,
+        roughness: 0.32,
+      });
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.96, 1.54, 0.96), frameMat);
+      frame.position.y = 0.77;
+      frame.castShadow = true;
+      frame.receiveShadow = true;
+      grp.add(frame);
+
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.32, 0.99), mat);
+      panel.position.y = 0.72;
+      grp.add(panel);
+      const panelCross = new THREE.Mesh(new THREE.BoxGeometry(0.99, 1.32, 0.76), mat);
+      panelCross.position.y = 0.72;
+      grp.add(panelCross);
+
+      const glowMat = new THREE.MeshStandardMaterial({
+        color: 0x5cffb0,
+        emissive: 0x26ff96,
+        emissiveIntensity: visible ? 1.85 : 0.35,
+        roughness: 0.2,
+      });
+      // Vertical airlock seam strips visible from all 4 sides
+      const seamZ = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.26, 1.02), glowMat);
+      seamZ.position.y = 0.72;
+      grp.add(seamZ);
+      const seamX = new THREE.Mesh(new THREE.BoxGeometry(1.02, 1.26, 0.11), glowMat);
+      seamX.position.y = 0.72;
+      grp.add(seamX);
+      // Mid-height lock bar + top hatch beacon so players spot the door immediately!
+      const lockBar = new THREE.Mesh(new THREE.BoxGeometry(1.03, 0.12, 1.03), glowMat);
+      lockBar.position.y = 0.78;
+      grp.add(lockBar);
+      const topBeacon = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.1, 0.54), glowMat);
+      topBeacon.position.y = 1.58;
+      grp.add(topBeacon);
+      obj = grp;
     } else if (objType === OBJECT.UFO_DOOR_OPEN) {
       const thresh = new THREE.Mesh(
         new THREE.BoxGeometry(0.96, 0.06, 0.96),
@@ -1250,8 +1286,8 @@ export class HD2DRenderer {
 
     for (const u of units) {
       const rtPos = animMap?.get(u.id);
-      const gx = rtPos ? rtPos.gx : animPos && animPos.id === u.id ? animPos.gx : u.x;
-      const gy = rtPos ? rtPos.gy : animPos && animPos.id === u.id ? animPos.gy : u.y;
+      const gx = rtPos ? (rtPos.gx ?? rtPos.x ?? u.x) : animPos && animPos.id === u.id ? animPos.gx : u.x;
+      const gy = rtPos ? (rtPos.gy ?? rtPos.y ?? u.y) : animPos && animPos.id === u.id ? animPos.gy : u.y;
       const tileVis = grid[Math.round(gy)]?.[Math.round(gx)]?.visible;
       const deathAnim = fxState?.deathAnims?.get(u.id);
       const isDying = Boolean(!u.alive && deathAnim && time - deathAnim.start < 440);
@@ -1416,8 +1452,8 @@ export class HD2DRenderer {
     const sel = units.find((u) => u.id === selectedUnitId && u.alive);
     if (sel) {
       const selRt = animMap?.get(sel.id);
-      const sgx = selRt ? selRt.gx : animPos && animPos.id === sel.id ? animPos.gx : sel.x;
-      const sgy = selRt ? selRt.gy : animPos && animPos.id === sel.id ? animPos.gy : sel.y;
+      const sgx = selRt ? (selRt.gx ?? selRt.x ?? sel.x) : animPos && animPos.id === sel.id ? animPos.gx : sel.x;
+      const sgy = selRt ? (selRt.gy ?? selRt.y ?? sel.y) : animPos && animPos.id === sel.id ? animPos.gy : sel.y;
       const sBaseY = getTileBaseY(grid, sgx, sgy);
       const [fdx, fdz] = FACING_VECTORS[((sel.facing % 8) + 8) % 8];
       this.soldierLight.intensity = 3.4;

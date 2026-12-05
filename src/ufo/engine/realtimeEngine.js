@@ -22,8 +22,8 @@ import { applySquadMoraleEvent, applyAlienMoraleEvent, isOnDropshipRamp } from '
 
 const MOVE_SPEED_BASE = 3.2; // tiles/sec for average soldier (scales gently with maxTu)
 const ENV_TICK_INTERVAL = 6.0; // seconds between fire/smoke/flare ticks (1 turn equivalent)
-const VIS_TICK_INTERVAL = 0.14; // seconds between Fog of War updates when units move
-const AI_THINK_INTERVAL = 0.55; // seconds between pathfinding/tactical re-evaluations
+const VIS_TICK_INTERVAL = 0.16; // seconds between Fog of War updates when units move
+const AI_THINK_INTERVAL = 0.75; // seconds between pathfinding/tactical re-evaluations
 
 export function getWeaponCooldownSec(unit, modeKey = 'snap') {
   const tuCost = getShotTuCost(unit, modeKey);
@@ -389,6 +389,7 @@ export function stepRealtimeTick(gameState, rt, input, rawDt) {
   // 4. Autonomous Squad Followers (maintain spacing, seek cover, auto-fire on visible aliens!)
   const aliveAliens = units.filter((u) => u.team === 'alien' && u.alive);
   const followers = units.filter((u) => u.team === 'xcom' && u.alive && u.id !== rt.leaderId);
+  let pathBudget = 2; // Cap A* calls per frame so 60fps stays silky smooth!
 
   for (const fol of followers) {
     const fInfo = ensureRtUnit(rt, fol);
@@ -404,9 +405,9 @@ export function stepRealtimeTick(gameState, rt, input, rawDt) {
       fireRealtimeWeapon(gameState, rt, fol, target.x, target.y, fInfo.moving, events);
     }
 
-    // Re-evaluate movement/cover periodically
-    if (fInfo.aiTimer <= 0 && leader) {
-      fInfo.aiTimer = AI_THINK_INTERVAL + Math.random() * 0.25;
+    // Re-evaluate movement/cover periodically (budgeted to prevent frame spikes)
+    if (fInfo.aiTimer <= 0 && leader && pathBudget > 0) {
+      fInfo.aiTimer = AI_THINK_INTERVAL + Math.random() * 0.35;
       const distToLeader = Math.hypot(fol.x - leader.x, fol.y - leader.y);
       const leaderInfo = ensureRtUnit(rt, leader);
 
@@ -415,6 +416,7 @@ export function stepRealtimeTick(gameState, rt, input, rawDt) {
         if (distToLeader > 2.8) {
           const spot = findNearbyCoverTile(grid, units, fol, leader.x, leader.y, null, null, 2);
           if (spot) {
+            pathBudget--;
             const res = findPath(grid, units, fol.x, fol.y, spot.x, spot.y, fol.id, 18);
             fInfo.path = res?.path?.slice(0, 6) || [];
           }
@@ -435,6 +437,7 @@ export function stepRealtimeTick(gameState, rt, input, rawDt) {
             3
           );
           if (spot) {
+            pathBudget--;
             const res = findPath(grid, units, fol.x, fol.y, spot.x, spot.y, fol.id, 20);
             fInfo.path = res?.path?.slice(0, 6) || [];
           }
@@ -452,6 +455,7 @@ export function stepRealtimeTick(gameState, rt, input, rawDt) {
               3
             );
             if (covSpot && (covSpot.x !== fol.x || covSpot.y !== fol.y)) {
+              pathBudget--;
               const res = findPath(grid, units, fol.x, fol.y, covSpot.x, covSpot.y, fol.id, 10);
               fInfo.path = res?.path || [];
             }
@@ -491,8 +495,8 @@ export function stepRealtimeTick(gameState, rt, input, rawDt) {
       }
     }
 
-    if (aInfo.aiTimer <= 0) {
-      aInfo.aiTimer = AI_THINK_INTERVAL + 0.25 + Math.random() * 0.35;
+    if (aInfo.aiTimer <= 0 && pathBudget > 0) {
+      aInfo.aiTimer = AI_THINK_INTERVAL + 0.3 + Math.random() * 0.45;
       const recentlyHurt = rt.elapsed - aInfo.lastHurtTime < 3.5;
 
       if (alien.species === 'chryssalid' && humanTargets.length > 0) {
@@ -502,6 +506,7 @@ export function stepRealtimeTick(gameState, rt, input, rawDt) {
           return !best || d < best.d ? { h, d } : best;
         }, null);
         if (nearest && nearest.d <= 18 && nearest.d > 1.6) {
+          pathBudget--;
           const res = findPath(grid, units, alien.x, alien.y, nearest.h.x, nearest.h.y, alien.id, 18);
           aInfo.path = res?.path?.slice(0, 5) || [];
         }
@@ -509,6 +514,7 @@ export function stepRealtimeTick(gameState, rt, input, rawDt) {
         // Take cover when damaged!
         const covSpot = findNearbyCoverTile(grid, units, alien, alien.x, alien.y, aInfo.alertPos?.x, aInfo.alertPos?.y, 4);
         if (covSpot && (covSpot.x !== alien.x || covSpot.y !== alien.y)) {
+          pathBudget--;
           const res = findPath(grid, units, alien.x, alien.y, covSpot.x, covSpot.y, alien.id, 10);
           aInfo.path = res?.path?.slice(0, 5) || [];
         }
@@ -517,12 +523,14 @@ export function stepRealtimeTick(gameState, rt, input, rawDt) {
         const soundFresh = rt.lastNoisePos && rt.elapsed - rt.lastNoiseTime < 7.0;
         const goal = aInfo.alertPos || (soundFresh ? rt.lastNoisePos : null);
         if (goal && Math.hypot(goal.x - alien.x, goal.y - alien.y) <= 16) {
+          pathBudget--;
           const res = findPath(grid, units, alien.x, alien.y, goal.x, goal.y, alien.id, 16);
           aInfo.path = res?.path?.slice(0, 4) || [];
         } else if (aInfo.patrolTimer <= 0 && alien.patrolAnchor) {
           aInfo.patrolTimer = 3.5 + Math.random() * 3.0;
           const px = Math.max(1, Math.min(MAP_SIZE - 2, alien.patrolAnchor.x + Math.round((Math.random() - 0.5) * 6)));
           const py = Math.max(1, Math.min(MAP_SIZE - 2, alien.patrolAnchor.y + Math.round((Math.random() - 0.5) * 6)));
+          pathBudget--;
           const res = findPath(grid, units, alien.x, alien.y, px, py, alien.id, 10);
           aInfo.path = res?.path?.slice(0, 4) || [];
         }
@@ -539,8 +547,9 @@ export function stepRealtimeTick(gameState, rt, input, rawDt) {
   for (const civ of civilians) {
     const cInfo = ensureRtUnit(rt, civ);
     cInfo.aiTimer -= dt;
-    if (cInfo.aiTimer <= 0 && cInfo.path.length === 0) {
-      cInfo.aiTimer = 1.1;
+    if (cInfo.aiTimer <= 0 && cInfo.path.length === 0 && pathBudget > 0) {
+      cInfo.aiTimer = 1.2 + Math.random() * 0.4;
+      pathBudget--;
       const lz = gameState.lz || { x: 4, y: MAP_SIZE - 5 };
       const res = findPath(grid, units, civ.x, civ.y, lz.x, lz.y, civ.id, 24);
       cInfo.path = res?.path?.slice(0, 5) || [];

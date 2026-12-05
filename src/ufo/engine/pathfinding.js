@@ -1,12 +1,14 @@
-import { OBJECT_PROPS, TERRAIN, TU_COSTS } from './constants.js';
+import { OBJECT, OBJECT_PROPS, TERRAIN, TU_COSTS } from './constants.js';
 import { inBounds } from './visibility.js';
 
-export function isTileWalkable(grid, units, x, y, ignoreUnitId = null) {
+export function isTileWalkable(grid, units, x, y, ignoreUnitId = null, allowClosedDoors = false) {
   if (!inBounds(x, y)) return false;
   const tile = grid[y][x];
   if (tile.terrain === TERRAIN.WATER) return false;
   const props = OBJECT_PROPS[tile.object];
-  if (props?.blocksMove) return false;
+  if (props?.blocksMove && !(allowClosedDoors && tile.object === OBJECT.UFO_DOOR_CLOSED)) {
+    return false;
+  }
 
   for (const u of units) {
     if (u.alive && u.id !== ignoreUnitId && u.x === x && u.y === y) {
@@ -31,7 +33,7 @@ const DIRS = [
 export function findPath(grid, units, startX, startY, goalX, goalY, ignoreUnitId = null, maxSteps = 40) {
   if (!inBounds(goalX, goalY)) return null;
   if (startX === goalX && startY === goalY) return { path: [], totalTu: 0 };
-  if (!isTileWalkable(grid, units, goalX, goalY, ignoreUnitId)) return null;
+  if (!isTileWalkable(grid, units, goalX, goalY, ignoreUnitId, true)) return null;
 
   const key = (x, y) => `${x},${y}`;
   const mover = ignoreUnitId ? units.find((u) => u.id === ignoreUnitId) : null;
@@ -76,7 +78,7 @@ export function findPath(grid, units, startX, startY, goalX, goalY, ignoreUnitId
       const ny = current.y + d.dy;
       const nKey = key(nx, ny);
       if (closed.has(nKey)) continue;
-      if (!isTileWalkable(grid, units, nx, ny, ignoreUnitId)) continue;
+      if (!isTileWalkable(grid, units, nx, ny, ignoreUnitId, true)) continue;
 
       // Elevation check: changing levels (0 <-> 1) requires a ramp (except Floaters who hover!)
       const curTile = grid[current.y][current.x];
@@ -101,8 +103,9 @@ export function findPath(grid, units, startX, startY, goalX, goalY, ignoreUnitId
         }
       }
 
-      // Rubble costs +1 extra TU; climbing up a ramp costs +2 extra TU
+      // Rubble costs +1 extra TU; climbing up a ramp costs +2 extra TU; auto-opening a closed UFO door costs +4 TU
       let extraCost = nextTile.object === 'rubble' ? 1 : 0;
+      if (nextTile.object === OBJECT.UFO_DOOR_CLOSED) extraCost += TU_COSTS.DOOR;
       if (nextElev > curElev && !canFly) extraCost += 2;
       const tentativeG = current.g + d.cost + extraCost;
       const existingG = gScore.get(nKey);

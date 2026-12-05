@@ -666,6 +666,20 @@ export default function UfoGame({
         unit.facing = getDirection(startX, startY, step.x, step.y);
         unit.tu -= step.stepTu;
 
+        // Auto-open closed UFO doors seamlessly when walking through them!
+        const nextTile = g.grid[step.y][step.x];
+        if (nextTile.object === OBJECT.UFO_DOOR_CLOSED) {
+          nextTile.object = OBJECT.UFO_DOOR_OPEN;
+          if (isPlayerUnit || g.grid[startY][startX].visible || nextTile.visible) {
+            sfx.playDoor();
+            if (isPlayerUnit) {
+              addPopup(step.x, step.y, 'PORTA ABERTA', '#5cff9d');
+              pushLog(`${unit.name} abriu a escotilha do OVNI.`, 'info');
+            }
+          }
+          recomputeVisibility(g.grid, g.units);
+        }
+
         // Smooth step interpolation (115ms per tile)
         const stepDuration = 115;
         const t0 = performance.now();
@@ -1754,7 +1768,7 @@ export default function UfoGame({
           if (!u.alive) continue;
           const info = rt.rtUnits.get(u.id);
           if (info && (info.moving || Math.abs(info.rx - u.x) > 0.02 || Math.abs(info.ry - u.y) > 0.02)) {
-            fx.movingUnits.set(u.id, { x: info.rx, y: info.ry, moving: info.moving });
+            fx.movingUnits.set(u.id, { gx: info.rx, gy: info.ry, moving: info.moving });
           }
         }
 
@@ -1851,7 +1865,7 @@ export default function UfoGame({
           cbs.checkMissionEnd?.();
           cbs.syncHud?.();
           lastHudSync = now;
-        } else if (now - lastHudSync > 180) {
+        } else if (now - lastHudSync > 320) {
           cbs.syncHud?.();
           lastHudSync = now;
         }

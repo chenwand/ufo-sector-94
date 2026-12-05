@@ -350,12 +350,17 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
   const animUnitPos = new Map();
   if (fxState?.movingUnits && fxState.movingUnits.size > 0) {
     for (const [id, mp] of fxState.movingUnits.entries()) {
-      animUnitPos.set(id, { gx: mp.gx, gy: mp.gy });
+      const gx = mp.gx ?? mp.x;
+      const gy = mp.gy ?? mp.y;
+      if (Number.isFinite(gx) && Number.isFinite(gy)) {
+        animUnitPos.set(id, { gx, gy, moving: Boolean(mp.moving) });
+      }
     }
   } else if (fxState?.movingUnit) {
     animUnitPos.set(fxState.movingUnit.id, {
       gx: fxState.movingUnit.gx,
       gy: fxState.movingUnit.gy,
+      moving: true,
     });
   }
 
@@ -574,6 +579,28 @@ export function renderBattlescape(ctx, width, height, state, uiState, fxState, t
                   ? 'rgba(92,255,157,0.58)'
                   : 'rgba(56,189,248,0.58)';
               drawDiamond(ctx, pos.x, pos.y - 26, null, rimCol, 1.6);
+            } else if (tile.object === OBJECT.UFO_DOOR_CLOSED) {
+              const pulse = 0.55 + 0.45 * Math.sin(time * 0.006);
+              const doorCol = tile.visible
+                ? `rgba(57, 255, 160, ${0.72 + pulse * 0.25})`
+                : 'rgba(42, 140, 100, 0.45)';
+              drawDiamond(ctx, pos.x, pos.y - 26, null, doorCol, 2.2);
+              // Bright vertical airlock energy seam
+              ctx.strokeStyle = doorCol;
+              ctx.lineWidth = 2.4;
+              ctx.beginPath();
+              ctx.moveTo(pos.x, pos.y - 22);
+              ctx.lineTo(pos.x, pos.y + 8);
+              ctx.stroke();
+              if (tile.visible) {
+                dynamicLights.push({
+                  x: pos.x,
+                  y: pos.y - 8,
+                  r: 78,
+                  color: '57, 255, 160',
+                  alpha: 0.22 + pulse * 0.06,
+                });
+              }
             }
           }
 
