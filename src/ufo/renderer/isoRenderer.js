@@ -227,14 +227,18 @@ function drawSoldierSprite(ctx, x, y, unit, isSelected, isMoving, isShooting, ti
   const animPose = facingAway ? `back_${basePose === 'kneel' ? 'idle' : basePose}` : basePose;
 
   const hdImg = getHdSprite(unit, animPose);
-  const idleBob = isMoving ? -Math.abs(Math.sin(time * 0.025)) * 2.5 : Math.sin(time * 0.003 + unit.x) * 0.5;
+  const strideWave = isMoving ? Math.abs(Math.sin(time * 0.022)) : 0;
+  const idleBob = isMoving ? -strideWave * 3.2 : Math.sin(time * 0.003 + unit.x) * 0.5;
   if (hdImg) {
     const drawSize = 54;
-    const drawH = basePose === 'kneel' && facingAway ? Math.round(drawSize * 0.84) : drawSize;
+    const stretchY = isMoving ? 0.97 + strideWave * 0.055 : 1;
+    const stretchX = isMoving ? 1.03 - strideWave * 0.045 : 1;
+    const drawH = Math.round((basePose === 'kneel' && facingAway ? drawSize * 0.84 : drawSize) * stretchY);
+    const drawW = Math.round(drawSize * stretchX);
     ctx.save();
     ctx.translate(Math.round(cx), Math.round(cy + 3 + idleBob));
     if (facingLeft) ctx.scale(-1, 1);
-    ctx.drawImage(hdImg, -drawSize / 2, -drawH, drawSize, drawH);
+    ctx.drawImage(hdImg, -drawW / 2, -drawH, drawW, drawH);
     ctx.restore();
   } else {
     let pose = 'stand';

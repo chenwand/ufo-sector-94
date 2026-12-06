@@ -69,18 +69,32 @@ export class HD2DRenderer {
     this.overlayCtx = overlayCanvas ? overlayCanvas.getContext('2d') : null;
     this.mats = new HD2DMaterialLibrary();
 
-    // Renderer with crisp tone mapping & real-time soft shadows
+    const isTouch =
+      typeof window !== 'undefined' &&
+      (window.innerWidth <= 820 ||
+        'ontouchstart' in window ||
+        (navigator && navigator.maxTouchPoints > 0));
+    const isAndroid = typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent || '');
+    const lowMem = typeof navigator !== 'undefined' && navigator.deviceMemory && navigator.deviceMemory <= 4;
+    const lowCores =
+      typeof navigator !== 'undefined' && navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 6;
+    const isLowEnd = Boolean(isTouch && (lowMem || lowCores || isAndroid));
+    this.isMobile = isTouch;
+    this.isLowEnd = isLowEnd;
+    this.perfDegraded = false;
+    this._slowFrames = 0;
+    this._projVec = new THREE.Vector3();
+
+    // Renderer with crisp tone mapping & adaptive shadows for entry-level tablets (e.g. TCL Tab A1 Plus)
     this.renderer = new THREE.WebGLRenderer({
       canvas: webglCanvas,
-      antialias: true,
-      powerPreference: 'high-performance',
+      antialias: !isTouch,
+      powerPreference: isLowEnd ? 'default' : 'high-performance',
     });
-    const isMobile =
-      typeof window !== 'undefined' && (window.innerWidth <= 820 || 'ontouchstart' in window);
-    this.isMobile = isMobile;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
+    const maxDpr = isLowEnd ? 0.9 : isTouch ? 1.15 : 2;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = isLowEnd ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.18;
 
@@ -172,7 +186,7 @@ export class HD2DRenderer {
     this.moonLight.position.set(halfMap - 6, 26, halfMap + 14);
     this.moonLight.target.position.set(halfMap, 0, halfMap);
     this.moonLight.castShadow = true;
-    const shadowRes = this.isMobile ? 1024 : 2048;
+    const shadowRes = this.isLowEnd ? 512 : this.isMobile ? 1024 : 2048;
     this.moonLight.shadow.mapSize.width = shadowRes;
     this.moonLight.shadow.mapSize.height = shadowRes;
     this.moonLight.shadow.camera.near = 2;
@@ -216,9 +230,10 @@ export class HD2DRenderer {
     this.muzzleLight.position.set(10, 1.1, 10);
     this.scene.add(this.muzzleLight);
 
-    // Pooled warm sodium-vapor Street / Farm Lamp Lights (zero per-frame allocations!)
+    // Pooled warm sodium-vapor Street / Farm Lamp Lights (scaled down on low-end tablets to save fragment shader cost!)
     this.lampLights = [];
-    for (let i = 0; i < 4; i++) {
+    const lampCount = this.isLowEnd ? 0 : this.isMobile ? 2 : 4;
+    for (let i = 0; i < lampCount; i++) {
       const l = new THREE.PointLight(0xffbf66, 0, 7.2, 1.5);
       l.position.set(0, 2.2, 0);
       this.scene.add(l);
@@ -371,7 +386,7 @@ export class HD2DRenderer {
   }
 
   setupAtmosphereParticles() {
-    const count = 95;
+    const count = this.isLowEnd ? 36 : this.isMobile ? 58 : 95;
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
     this.particleSeeds = [];
@@ -994,9 +1009,10 @@ export class HD2DRenderer {
     return null;
   }
 
-  // Project 3D world point to 2D overlay canvas pixel coordinates
+  // Project 3D world point to 2D overlay canvas pixel coordinates (zero per-call Vector3 allocations!)
   projectToScreen(wx, wy, wz, width, height) {
-    const v = new THREE.Vector3(wx, wy, wz);
+    const v = this._projVec;
+    v.set(wx, wy, wz);
     v.project(this.camera);
     return {
       x: (v.x * 0.5 + 0.5) * width,
@@ -1024,6 +1040,21 @@ export class HD2DRenderer {
   // Sync dynamic world state, animate 3D HD-2D scene, and draw crisp 2D tactical HUD overlay
   render(width, height, state, uiState, fxState, time, dt = 0.016) {
     const overlayCtx = this.overlayCtx;
+    // Adaptive Auto-FPS Governor for entry-level tablets (e.g. TCL Tab A1 Plus):
+    // If frame time stays > 38ms (~26fps) for ~45 frames, smoothly drop shadows/particles & DPR to restore 60fps!
+    if (!this.perfDegraded && dt > 0.038) {
+      this._slowFrames++;
+      if (this._slowFrames >= 45) {
+        this.perfDegraded = true;
+        this.renderer.shadowMap.enabled = false;
+        this.moonLight.castShadow = false;
+        this.renderer.setPixelRatio(0.8);
+        if (this.particles) this.particles.visible = false;
+        this._lastW = 0; // force resize pass at new DPR
+      }
+    } else if (this._slowFrames > 0) {
+      this._slowFrames = Math.max(0, this._slowFrames - 1);
+    }
     this.resize(width, height);
     const { grid, units } = state;
     const {
@@ -1324,9 +1355,42 @@ export class HD2DRenderer {
           lastPose: 'idle',
           baseEmissive: mat.emissive.clone(),
           baseEmissiveIntensity: mat.emissiveIntensity,
+          visX: gx,
+          visY: gy,
+          walkDist: 0,
+          lastDustDist: 0,
+          moveHoldUntil: 0,
+          visFlip: flipX ? -1 : 1,
         };
         this.unitMap.set(u.id, entry);
       }
+
+      // Smooth visual position interpolation + distance-driven stride (zero foot-skating!)
+      const posAlpha = Math.min(1, dt * 18);
+      const jumpDist = Math.hypot(gx - entry.visX, gy - entry.visY);
+      if (jumpDist > 3.5) {
+        entry.visX = gx;
+        entry.visY = gy;
+      } else {
+        entry.visX += (gx - entry.visX) * posAlpha;
+        entry.visY += (gy - entry.visY) * posAlpha;
+      }
+      if (jumpDist > 0.004) {
+        entry.walkDist += jumpDist * posAlpha;
+        if (!this.isLowEnd && !this.perfDegraded && entry.walkDist - entry.lastDustDist >= 0.85) {
+          entry.lastDustDist = entry.walkDist;
+          this.vfx.spawnFootDust(entry.visX, entry.visY);
+        }
+      }
+      if (isMoving || jumpDist > 0.025) {
+        entry.moveHoldUntil = time + 120;
+      }
+      const visualMoving = isMoving || time < entry.moveHoldUntil;
+
+      // Smooth 2.5D paper-turn flip (Paper Mario / Octopath style instead of harsh 1-frame snap!)
+      const targetFlip = flipX ? -1 : 1;
+      entry.visFlip += (targetFlip - entry.visFlip) * Math.min(1, dt * 18);
+      const safeFlip = Math.abs(entry.visFlip) < 0.14 ? (targetFlip < 0 ? -0.14 : 0.14) : entry.visFlip;
 
       // 4-directional 5-state HD-2D sprite animation machine (front + back views!)
       const recoilStart = fxState?.recoils?.get(u.id);
@@ -1334,9 +1398,10 @@ export class HD2DRenderer {
       let basePose = 'idle';
       if (isShooting) {
         basePose = 'shoot';
-      } else if (isMoving) {
+      } else if (visualMoving) {
         const walkCycle = ['walk1', 'idle', 'walk2', 'idle'];
-        basePose = walkCycle[Math.floor(time / 85) % walkCycle.length];
+        const stepIdx = Math.floor(entry.walkDist / 0.36) % walkCycle.length;
+        basePose = walkCycle[stepIdx];
       } else if (u.kneeling) {
         basePose = 'kneel';
       }
@@ -1349,22 +1414,25 @@ export class HD2DRenderer {
         entry.mesh.material.needsUpdate = true;
       }
 
-      // Subtle physical polish on top of real pixel frames (gentle breath, light stride hop, crisp recoil)
+      // Subtle physical polish on top of real pixel frames (distance-synced hop, squash & stretch, crisp recoil)
       const phaseSeed = u.x * 1.7 + u.y * 2.3;
       let scaleY =
         basePose === 'kneel' && facingAway
           ? 0.82
-          : basePose === 'idle'
+          : basePose === 'idle' && !visualMoving
           ? 1.0 + Math.sin(time * 0.004 + phaseSeed) * 0.014
           : 1.0;
       let scaleX = 1.0;
       let hopY = 0;
       let leanZ = 0;
 
-      if (isMoving) {
-        const stride = time * 0.024;
-        hopY = Math.abs(Math.sin(stride)) * 0.065;
-        leanZ = Math.sin(stride) * 0.045 * (flipX ? -1 : 1);
+      if (visualMoving) {
+        const stride = entry.walkDist * Math.PI * 2.75;
+        const bounce = Math.abs(Math.sin(stride));
+        hopY = bounce * 0.075;
+        scaleY = 0.97 + bounce * 0.055;
+        scaleX = 1.03 - bounce * 0.045;
+        leanZ = Math.sin(stride) * 0.048 * (flipX ? -1 : 1);
       }
 
       if (isShooting) {
@@ -1396,9 +1464,9 @@ export class HD2DRenderer {
       entry.mesh.visible = true;
       const unitScale = u.scale || 1;
       const spriteH = 1.38 * unitScale * scaleY;
-      const unitBaseY = getTileBaseY(grid, gx, gy);
-      entry.mesh.scale.set((flipX ? -scaleX : scaleX) * unitScale, scaleY * unitScale, 1);
-      entry.mesh.position.set(gx, unitBaseY + spriteH * 0.47 + hopY, gy);
+      const unitBaseY = getTileBaseY(grid, entry.visX, entry.visY);
+      entry.mesh.scale.set(safeFlip * scaleX * unitScale, scaleY * unitScale, 1);
+      entry.mesh.position.set(entry.visX, unitBaseY + spriteH * 0.47 + hopY, entry.visY);
       // Billboard faces the camera horizontally (authentic HD-2D paper cut-out!)
       entry.mesh.rotation.set(0, this.camYaw, leanZ);
     }
