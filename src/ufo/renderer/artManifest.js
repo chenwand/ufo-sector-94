@@ -9,6 +9,12 @@ export function assetUrl(relPath) {
 
 export const ART_MANIFEST = {
   falcao1: true, // /ufo-art/sprites/falcao1.png
+  walk6Units: {
+    sol_1: true,
+    sol_2: true,
+    sol_3: true,
+    sol_4: true,
+  },
   props: {
     tractor: true, // /ufo-art/sprites/prop_tractor.png
     car: true, // /ufo-art/sprites/prop_car.png

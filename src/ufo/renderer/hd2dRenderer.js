@@ -8,6 +8,7 @@ import {
 } from '../engine/constants.js';
 import { HD2DMaterialLibrary, createDropshipHullTexture } from './hd2dTextures.js';
 import { HD2DVfxSystem } from './hd2dVfx.js';
+import { ART_MANIFEST } from './artManifest.js';
 import { getTileCoverInfo } from '../engine/visibility.js';
 
 const ELEV_H = 0.85;
@@ -1387,21 +1388,29 @@ export class HD2DRenderer {
       }
       const visualMoving = isMoving || time < entry.moveHoldUntil;
 
-      // Smooth 2.5D paper-turn flip (Paper Mario / Octopath style instead of harsh 1-frame snap!)
-      const targetFlip = flipX ? -1 : 1;
-      entry.visFlip += (targetFlip - entry.visFlip) * Math.min(1, dt * 18);
-      const safeFlip = Math.abs(entry.visFlip) < 0.14 ? (targetFlip < 0 ? -0.14 : 0.14) : entry.visFlip;
+      // Crisp instant horizontal flip (no flat paper-spin squishing!)
+      const flipSign = flipX ? -1 : 1;
 
-      // 4-directional 5-state HD-2D sprite animation machine (front + back views!)
+      // 4-directional HD-2D sprite animation machine (6-frame real run cycle for main soldiers + 4-step for others)
       const recoilStart = fxState?.recoils?.get(u.id);
-      const isShooting = Boolean(recoilStart && time - recoilStart < 210);
+      const isShooting = Boolean(recoilStart && time - recoilStart < 250);
+      const spriteKey =
+        u.team === 'xcom' && !u.chitinUpgraded ? u.portraitId || u.id : u.species || '';
+      const hasWalk6 = Boolean(ART_MANIFEST.walk6Units?.[spriteKey]);
+
       let basePose = 'idle';
       if (isShooting) {
         basePose = 'shoot';
       } else if (visualMoving) {
-        const walkCycle = ['walk1', 'idle', 'walk2', 'idle'];
-        const stepIdx = Math.floor(entry.walkDist / 0.36) % walkCycle.length;
-        basePose = walkCycle[stepIdx];
+        if (hasWalk6) {
+          const walk6 = ['walk1', 'walk2', 'walk3', 'walk4', 'walk5', 'walk6'];
+          const stepIdx = Math.floor(entry.walkDist / 0.24) % walk6.length;
+          basePose = walk6[stepIdx];
+        } else {
+          const walkCycle = ['walk1', 'idle', 'walk2', 'idle'];
+          const stepIdx = Math.floor(entry.walkDist / 0.34) % walkCycle.length;
+          basePose = walkCycle[stepIdx];
+        }
       } else if (u.kneeling) {
         basePose = 'kneel';
       }
@@ -1414,7 +1423,7 @@ export class HD2DRenderer {
         entry.mesh.material.needsUpdate = true;
       }
 
-      // Subtle physical polish on top of real pixel frames (distance-synced hop, squash & stretch, crisp recoil)
+      // Subtle physical polish on top of real pixel frames (distance-synced subtle bounce, crisp recoil kick)
       const phaseSeed = u.x * 1.7 + u.y * 2.3;
       let scaleY =
         basePose === 'kneel' && facingAway
@@ -1425,27 +1434,36 @@ export class HD2DRenderer {
       let scaleX = 1.0;
       let hopY = 0;
       let leanZ = 0;
+      let kickX = 0;
+      let kickZ = 0;
 
       if (visualMoving) {
         const stride = entry.walkDist * Math.PI * 2.75;
         const bounce = Math.abs(Math.sin(stride));
-        hopY = bounce * 0.075;
-        scaleY = 0.97 + bounce * 0.055;
-        scaleX = 1.03 - bounce * 0.045;
-        leanZ = Math.sin(stride) * 0.048 * (flipX ? -1 : 1);
+        // Real 6-frame sprites already animate legs/knees, so keep vertical bounce lighter and more grounded!
+        hopY = bounce * (hasWalk6 ? 0.032 : 0.065);
+        scaleY = hasWalk6 ? 0.99 + bounce * 0.025 : 0.97 + bounce * 0.05;
+        scaleX = hasWalk6 ? 1.01 - bounce * 0.02 : 1.03 - bounce * 0.04;
+        leanZ = Math.sin(stride) * (hasWalk6 ? 0.024 : 0.045) * (flipX ? -1 : 1);
       }
 
       if (isShooting) {
-        const rp = 1 - (time - recoilStart) / 210;
-        leanZ += (flipX ? -0.09 : 0.09) * rp;
+        const rp = 1 - (time - recoilStart) / 250;
+        const kick = rp * rp;
+        leanZ += (flipX ? -0.11 : 0.11) * kick;
+        kickX = -fdx * 0.11 * kick;
+        kickZ = -fdz * 0.11 * kick;
+        scaleX = 1.0 + 0.04 * kick;
       }
 
       const flashStart = fxState?.hitFlashes?.get(u.id);
       if (isDying) {
-        const dp = Math.min(1, (time - deathAnim.start) / 440);
+        const dp = Math.min(1, (time - deathAnim.start) / 460);
         const eased = 1 - Math.pow(1 - dp, 2);
         leanZ = (flipX ? 1 : -1) * (Math.PI * 0.48) * eased;
         hopY = -0.34 * eased;
+        kickX -= fdx * 0.24 * eased;
+        kickZ -= fdz * 0.24 * eased;
         entry.mesh.material.emissive.set(dp < 0.28 ? '#ffffff' : '#ff2a2a');
         entry.mesh.material.emissiveIntensity = 1.6 * (1 - dp);
         entry.mesh.material.opacity = 1 - dp * 0.85;
@@ -1454,6 +1472,10 @@ export class HD2DRenderer {
         const fp = 1 - (time - flashStart) / 230;
         entry.mesh.material.emissive.set(fp > 0.5 ? '#ffffff' : '#ff2a2a');
         entry.mesh.material.emissiveIntensity = 1.9 * fp + 0.4;
+        entry.mesh.material.opacity = 1;
+      } else if (isShooting && time - recoilStart < 95) {
+        entry.mesh.material.emissive.set('#ffdf88');
+        entry.mesh.material.emissiveIntensity = 0.85;
         entry.mesh.material.opacity = 1;
       } else {
         entry.mesh.material.emissive.copy(entry.baseEmissive);
@@ -1465,8 +1487,8 @@ export class HD2DRenderer {
       const unitScale = u.scale || 1;
       const spriteH = 1.38 * unitScale * scaleY;
       const unitBaseY = getTileBaseY(grid, entry.visX, entry.visY);
-      entry.mesh.scale.set(safeFlip * scaleX * unitScale, scaleY * unitScale, 1);
-      entry.mesh.position.set(entry.visX, unitBaseY + spriteH * 0.47 + hopY, entry.visY);
+      entry.mesh.scale.set(flipSign * scaleX * unitScale, scaleY * unitScale, 1);
+      entry.mesh.position.set(entry.visX + kickX, unitBaseY + spriteH * 0.47 + hopY, entry.visY + kickZ);
       // Billboard faces the camera horizontally (authentic HD-2D paper cut-out!)
       entry.mesh.rotation.set(0, this.camYaw, leanZ);
     }

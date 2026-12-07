@@ -21,8 +21,10 @@ if (typeof Image !== 'undefined') {
     'sectoid', 'sectoid_leader', 'muton', 'floater', 'chryssalid',
   ];
   const poses = ['idle', 'walk1', 'walk2', 'kneel', 'shoot', 'back_idle', 'back_walk1', 'back_walk2', 'back_shoot'];
+  const walk6Extra = ['walk3', 'walk4', 'walk5', 'walk6', 'back_walk3', 'back_walk4', 'back_walk5', 'back_walk6'];
   for (const key of unitKeys) {
-    for (const pose of poses) {
+    const unitPoses = ART_MANIFEST.walk6Units?.[key] ? [...poses, ...walk6Extra] : poses;
+    for (const pose of unitPoses) {
       const img = new Image();
       const file = pose === 'idle' ? `${key}.png` : `${key}_${pose}.png`;
       img.src = assetUrl(`ufo-art/sprites/${file}`);
@@ -220,10 +222,15 @@ function drawSoldierSprite(ctx, x, y, unit, isSelected, isMoving, isShooting, ti
   // Pick crisp 4-directional animated PNG sprite (front + back views!)
   const facingAway = unit.facing === 0 || unit.facing === 1 || unit.facing === 7;
   const facingLeft = unit.facing === 7 || (unit.facing >= 4 && unit.facing <= 6);
+  const sKey = !unit.chitinUpgraded ? unit.portraitId || unit.id : '';
+  const hasWalk6 = Boolean(ART_MANIFEST.walk6Units?.[sKey]);
   let basePose = 'idle';
   if (isShooting) basePose = 'shoot';
-  else if (isMoving) basePose = ['walk1', 'idle', 'walk2', 'idle'][Math.floor(time / 85) % 4];
-  else if (unit.kneeling) basePose = 'kneel';
+  else if (isMoving) {
+    basePose = hasWalk6
+      ? ['walk1', 'walk2', 'walk3', 'walk4', 'walk5', 'walk6'][Math.floor(time / 75) % 6]
+      : ['walk1', 'idle', 'walk2', 'idle'][Math.floor(time / 85) % 4];
+  } else if (unit.kneeling) basePose = 'kneel';
   const animPose = facingAway ? `back_${basePose === 'kneel' ? 'idle' : basePose}` : basePose;
 
   const hdImg = getHdSprite(unit, animPose);
