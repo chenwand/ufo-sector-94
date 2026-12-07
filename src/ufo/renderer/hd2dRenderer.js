@@ -1438,13 +1438,20 @@ export class HD2DRenderer {
       let kickZ = 0;
 
       if (visualMoving) {
-        const stride = entry.walkDist * Math.PI * 2.75;
-        const bounce = Math.abs(Math.sin(stride));
-        // Real 6-frame sprites already animate legs/knees, so keep vertical bounce lighter and more grounded!
-        hopY = bounce * (hasWalk6 ? 0.032 : 0.065);
-        scaleY = hasWalk6 ? 0.99 + bounce * 0.025 : 0.97 + bounce * 0.05;
-        scaleX = hasWalk6 ? 1.01 - bounce * 0.02 : 1.03 - bounce * 0.04;
-        leanZ = Math.sin(stride) * (hasWalk6 ? 0.024 : 0.045) * (flipX ? -1 : 1);
+        if (hasWalk6) {
+          // Real 6-frame grounded march already animates both legs & weight — zero artificial hopping!
+          hopY = 0;
+          scaleY = 1.0;
+          scaleX = 1.0;
+          leanZ = 0;
+        } else {
+          const stride = entry.walkDist * Math.PI * 2.75;
+          const bounce = Math.abs(Math.sin(stride));
+          hopY = bounce * 0.055;
+          scaleY = 0.98 + bounce * 0.04;
+          scaleX = 1.02 - bounce * 0.03;
+          leanZ = Math.sin(stride) * 0.035 * (flipX ? -1 : 1);
+        }
       }
 
       if (isShooting) {
