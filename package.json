@@ -1,7 +1,7 @@
 {
-  "name": "super-astro-world",
+  "name": "ufo-sector-94",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,8 +10,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "howler": "^2.2.4",
-    "phaser": "^3.90.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "three": "^0.187.0"

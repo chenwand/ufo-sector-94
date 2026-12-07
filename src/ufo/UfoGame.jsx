@@ -98,7 +98,6 @@ function finalizeTerrorRescue(gameState) {
 }
 
 export default function UfoGame({
-  onSwitchGame,
   combatMode = 'turns', // 'turns' | 'realtime'
   campaignMission = null,
   campaignSquad = null,
@@ -2283,7 +2282,6 @@ export default function UfoGame({
           centerCameraOn(x, y);
           sfx.playUiClick();
         }}
-        onSwitchGame={onSwitchGame}
       />
 
       {/* MAIN BATTLESCAPE VIEWPORT (2.5D HD-2D Three.js Diorama OR Classic 2D Isometric) */}

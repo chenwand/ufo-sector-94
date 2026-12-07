@@ -141,7 +141,6 @@ export default function HQScreen({
   onResolveDilemma,
   onResetCampaign,
   onQuickSkirmish,
-  onSwitchGame,
   musicEnabled,
   onToggleMusic,
   muted,
@@ -270,11 +269,6 @@ export default function HQScreen({
           <button className="mini-btn" onClick={onResetCampaign} title="Voltar ao menu / Nova Campanha">
             <Icon name="menu" size={14} /> MENU
           </button>
-          {onSwitchGame && (
-            <button className="mini-btn switch-btn" onClick={onSwitchGame}>
-              🚀 ASTRO
-            </button>
-          )}
         </div>
       </header>
 

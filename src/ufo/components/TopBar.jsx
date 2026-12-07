@@ -20,7 +20,6 @@ export default function TopBar({
   onToggleHelp,
   onNewMission,
   onCenterOn,
-  onSwitchGame,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const squadTotal = hud?.xcom?.length ?? 4;
@@ -148,18 +147,6 @@ export default function TopBar({
               <span>Manual &amp; Atalhos</span>
               <strong>?</strong>
             </button>
-            {onSwitchGame && (
-              <button
-                className="tb-pop-row"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onSwitchGame();
-                }}
-              >
-                <span>Super Astro World</span>
-                <strong>→</strong>
-              </button>
-            )}
           </div>
         )}
       </div>

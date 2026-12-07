@@ -32,7 +32,7 @@ import { music } from './audio/music';
 import './UfoGame.css';
 import './components/HQScreen.css';
 
-export default function UfoCampaignShell({ onSwitchGame }) {
+export default function UfoCampaignShell() {
   const [selectedSlot, setSelectedSlot] = useState(1);
   const [saveSlots, setSaveSlots] = useState(() => listSaveSlots());
   const [savedCampaign, setSavedCampaign] = useState(() => loadCampaign(1));
@@ -254,7 +254,6 @@ export default function UfoCampaignShell({ onSwitchGame }) {
           setActiveContact(null);
           setScreen('hq');
         }}
-        onSwitchGame={onSwitchGame}
         sharedMusicEnabled={musicEnabled}
         onSharedToggleMusic={handleToggleMusic}
         sharedMuted={muted}
@@ -273,7 +272,6 @@ export default function UfoCampaignShell({ onSwitchGame }) {
           sfx.playUiClick();
           setScreen(skirmishOrigin === 'hq' && campaign ? 'hq' : 'menu');
         }}
-        onSwitchGame={onSwitchGame}
         sharedMusicEnabled={musicEnabled}
         onSharedToggleMusic={handleToggleMusic}
         sharedMuted={muted}
@@ -329,7 +327,6 @@ export default function UfoCampaignShell({ onSwitchGame }) {
             },
           });
         }}
-        onSwitchGame={onSwitchGame}
         musicEnabled={musicEnabled}
         onToggleMusic={handleToggleMusic}
         muted={muted}
@@ -499,11 +496,6 @@ export default function UfoCampaignShell({ onSwitchGame }) {
           >
             🎬 VER ABERTURA
           </button>
-          {onSwitchGame && (
-            <button className="retro-btn" onClick={onSwitchGame}>
-              🚀 SUPER ASTRO WORLD
-            </button>
-          )}
         </div>
       </div>
     </div>
